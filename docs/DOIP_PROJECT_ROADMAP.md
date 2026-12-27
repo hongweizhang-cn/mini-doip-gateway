@@ -11,11 +11,33 @@
 
 ## Current Project Status
 
-- **Current stage:** Phase 0 — Existing Implementation Review is Completed; Phase 1 development is Pending.
-- **Completed work:** The Phase 0 implementation review is documented in [PHASE0_IMPLEMENTATION_REVIEW.md](./PHASE0_IMPLEMENTATION_REVIEW.md). The existing implementation provides Generic Header encoding/decoding and Protocol Version/Inverse Version validation, basic Routing Activation Request/Response codecs and state management, a Windows Winsock TCP Server and Tester, basic TCP short-read/short-write handling, and a C99/CMake/CTest setup.
-- **Test baseline:** The existing build directory's CTest run passed 10/10 tests. A clean rebuild was not performed, so this is not a Clean Build verification.
-- **Major remaining gaps:** Vehicle Identification and UDP Discovery, Alive Check, Diagnostic Message and ACK/NACK, ECU configuration and routing tables, multi-ECU routing, UDS service integration, complete diagnostic security mechanisms, and systematic fuzzing/security testing are not implemented.
-- **Next focus:** Begin Phase 1 with TCP stream framing, connection lifecycle and timeout coverage, and Routing Activation validation; then implement the DoIP message flows and ECU routing in dependency order. Planned features remain pending until implemented and tested.
+- **Current Stage:** Phase 0 is Completed; Phase 1 is Pending.
+- **Completed Work:** The Phase 0 review is documented in [PHASE0_IMPLEMENTATION_REVIEW.md](./PHASE0_IMPLEMENTATION_REVIEW.md). The existing C99/CMake/CTest project has eight portable/protocol unit-test targets and two Windows TCP integration-test targets.
+- **Implementation Baseline:**
+
+  | Area | Status | Existing Capability |
+  |---|---|---|
+  | Generic Header | Partially Implemented | 8-byte encoding/decoding, Protocol Version and Inverse Version validation, and basic Payload Length encoding/decoding and checks. |
+  | Routing Activation | Partially Implemented | Request/Response codecs and basic Routing Activation state management. |
+  | TCP Communication | Partially Implemented | Windows Winsock TCP Server and Tester, basic single-client synchronous communication, `receive_exact()` short-read handling, `send_all()` short-write handling, and Header-then-Payload reception. |
+  | Build and Tests | Already Implemented | C99, CMake, CTest, eight portable/protocol unit-test targets, and two Windows TCP integration-test targets. |
+  | Vehicle Identification and UDP Discovery | Not Implemented | No vehicle identification workflow or UDP discovery. |
+  | Alive Check | Not Implemented | No Alive Check messages or timeout handling. |
+  | Diagnostic Message / ACK / NACK | Not Implemented | No DoIP diagnostic message transport or acknowledgement handling. |
+  | ECU Configuration and Multi-ECU Routing | Not Implemented | No ECU configuration, routing table, or multi-ECU diagnostic routing. |
+  | UDS Service Integration | Not Implemented | No UDS service dispatcher or service implementation. |
+  | Diagnostic Security and Systematic Fuzzing | Not Implemented | No complete diagnostic security mechanisms or systematic fuzz/security testing. |
+
+- **Test Baseline:** The existing build directory's CTest run passed 10/10 tests. A clean rebuild has not been performed. This result is not Clean Build Verification and does not establish complete protocol or security validation.
+- **Major Remaining Gaps:** Vehicle Identification and UDP Discovery, Alive Check, Diagnostic Message/ACK/NACK, ECU Configuration and Routing Table, Multi-ECU Routing, UDS Service Integration, complete diagnostic security mechanisms, and systematic fuzz/security testing.
+- **Next Focus:**
+  1. Routing Activation Improvements.
+  2. TCP Communication Improvements.
+  3. Vehicle Identification.
+  4. ECU Configuration and Routing.
+  5. Diagnostic Message Handling.
+  6. Alive Check and Additional Messages.
+  7. V1.0 Integration Testing.
 
 ---
 
@@ -43,25 +65,25 @@ The following principles apply throughout the project.
 
 ### 2.1 Programming Requirements
 
-- [ ] Use C99 exclusively.
-- [ ] Avoid C++ and Python in the project implementation.
-- [ ] Do not use C bitfields for protocol structures.
-- [ ] Use fixed-width integer types (`uint8_t`, `uint16_t`, `uint32_t`, etc.).
-- [ ] Implement network byte order explicitly (Big-Endian).
-- [ ] Use explicit byte-level encoding and decoding.
-- [ ] Define a unified result type: `doip_result_t`.
-- [ ] Keep protocol handling, transport handling, routing, and diagnostic services modular.
-- [ ] Ensure the implementation is portable across supported development environments.
+- Use C99 exclusively.
+- Avoid C++ and Python in the project implementation.
+- Do not use C bitfields for protocol structures.
+- Use fixed-width integer types (`uint8_t`, `uint16_t`, `uint32_t`, etc.).
+- Implement network byte order explicitly (Big-Endian).
+- Use explicit byte-level encoding and decoding.
+- Define a unified result type: `doip_result_t`.
+- Keep protocol handling, transport handling, routing, and diagnostic services modular.
+- Ensure the implementation is portable across supported development environments.
 
 ### 2.2 Engineering Requirements
 
-- [ ] Maintain clear module boundaries.
-- [ ] Keep public interfaces and internal implementation separate.
-- [ ] Add meaningful error handling.
-- [ ] Add unit tests for protocol functions.
-- [ ] Add integration tests for communication workflows.
-- [ ] Document important design decisions.
-- [ ] Use Git for version control and maintain meaningful commit messages.
+- Maintain clear module boundaries.
+- Keep public interfaces and internal implementation separate.
+- Add meaningful error handling.
+- Add unit tests for protocol functions.
+- Add integration tests for communication workflows.
+- Document important design decisions.
+- Use Git for version control and maintain meaningful commit messages.
 
 ---
 
@@ -93,160 +115,150 @@ The following principles apply throughout the project.
 
 **Objective:** Implement the essential DoIP communication mechanisms and build a functional multi-ECU diagnostic gateway.
 
-**Status:** Pending. The checklist below describes planned work; the current baseline has only a subset of the Generic Header, Routing Activation, and single-client TCP functionality.
+**Status:** Pending. Existing Generic Header, Routing Activation, and single-client TCP capabilities are a baseline to validate and improve, not features to reimplement from scratch.
 
-### 1.1 DoIP Generic Header
-
-**Status: Pending**
-
-- [ ] Implement Generic Header structure.
-- [ ] Implement header encoding.
-- [ ] Implement header decoding.
-- [ ] Validate Protocol Version.
-- [ ] Validate Inverse Protocol Version.
-- [ ] Validate Payload Type.
-- [ ] Validate Payload Length.
-- [ ] Handle invalid headers.
-- [ ] Handle unsupported payload types.
-- [ ] Handle invalid payload lengths.
-
-**Expected result:** Reliable DoIP message header processing.
-
-### 1.2 Vehicle Identification
+### 1.1 Routing Activation Improvements
 
 **Status: Pending**
 
-Implement the main vehicle identification mechanisms.
+Existing baseline:
 
-- [ ] Vehicle Identification Request.
-- [ ] Vehicle Identification Request with EID.
-- [ ] Vehicle Identification Request with VIN.
-- [ ] Vehicle Announcement Message.
-- [ ] Vehicle Identification Response.
+- Routing Activation Request encoding and decoding.
+- Routing Activation Response encoding and decoding.
+- Basic Routing Activation state management.
+
+Planned work:
+
+- [ ] Validate Activation Type and check supported activation types.
+- [ ] Validate Tester Logical Address.
+- [ ] Reject unsupported activation requests.
+- [ ] Define and implement behavior for repeated Routing Activation Requests.
+- [ ] Define and implement behavior for conflicting Tester Logical Addresses.
+- [ ] Define and implement the Routing Activation Response Code policy.
+- [ ] Improve Routing Activation state management.
+- [ ] Add unit tests for valid and invalid activation scenarios.
+
+**Expected Result:** Valid testers can establish a diagnostic routing connection, while invalid, unsupported, repeated, and conflicting requests receive consistent, tested outcomes.
+
+### 1.2 TCP Communication Improvements
+
+**Status: Pending**
+
+Existing baseline:
+
+- Windows Winsock TCP Server and Tester.
+- Basic single-client synchronous communication.
+- `receive_exact()` handling for TCP short reads.
+- `send_all()` handling for TCP short writes.
+- Generic Header reception followed by Payload reception based on Payload Length.
+
+Planned work:
+
+- [ ] Establish TCP stream handling test coverage before changing the receive architecture.
+- [ ] Test TCP stream fragmentation, including partial Generic Headers and partial Payloads.
+- [ ] Test TCP message coalescing and multiple DoIP messages in a single TCP stream.
+- [ ] Test connection timeouts and idle connections.
+- [ ] Test unexpected disconnects and resource cleanup.
+- [ ] Add or adjust bounded stream framing or receive buffering only when justified by implementation behavior and test results.
+
+Keep the current single-client architecture initially. Multiple Tester Connections are not a prerequisite for the TCP reliability work in this work package. Do not introduce a ring buffer or asynchronous architecture without evidence that it is needed.
+
+**Expected Result:** The existing synchronous TCP path has tested, bounded behavior for partial and coalesced input, timeouts, disconnects, and resource cleanup.
+
+### 1.3 Vehicle Identification
+
+**Status: Pending**
+
+- [ ] Implement Vehicle Identification Request.
+- [ ] Implement Vehicle Identification Request with EID.
+- [ ] Implement Vehicle Identification Request with VIN.
+- [ ] Implement Vehicle Identification Response.
+- [ ] Implement Vehicle Announcement Message.
 - [ ] Implement VIN handling.
 - [ ] Implement EID handling.
 - [ ] Implement GID handling.
-- [ ] Implement logical address configuration.
-- [ ] Implement the required UDP Discovery request/response path.
+- [ ] Configure the DoIP Entity Logical Address.
+- [ ] Implement UDP Discovery request and response handling.
 
-**Expected result:** A tester can discover a simulated DoIP vehicle and obtain its identification information.
+**Expected Result:** A tester can discover a simulated DoIP vehicle through UDP Discovery and obtain its identification information.
 
-### 1.3 Routing Activation
+### 1.4 ECU Configuration and Routing
 
 **Status: Pending**
 
-- [ ] Implement Routing Activation Request.
-- [ ] Implement Routing Activation Response.
-- [ ] Support routing activation type validation.
-- [ ] Support source logical address validation.
-- [ ] Validate supported activation types and reject unsupported activation requests.
-- [ ] Define and test the policy for valid, invalid, repeated, and conflicting Tester Logical Addresses.
-- [ ] Maintain routing activation status.
-- [ ] Reject invalid activation requests.
-- [ ] Handle repeated activation requests.
-- [ ] Handle unsupported activation types.
+- [ ] Define an ECU configuration structure.
+- [ ] Manage multiple simulated ECUs.
+- [ ] Implement ECU registration.
+- [ ] Assign Logical Addresses to ECUs.
+- [ ] Implement Logical Address lookup.
+- [ ] Implement a diagnostic routing table.
+- [ ] Route diagnostic requests to the selected ECU.
+- [ ] Forward diagnostic responses to the original tester.
+- [ ] Handle unknown ECU addresses.
+- [ ] Handle unavailable ECUs.
+- [ ] Handle routing errors.
+- [ ] Implement basic routing timeout management.
 
-**Expected result:** A tester can establish a valid diagnostic routing connection.
+**Expected Result:** One DoIP gateway can manage multiple simulated ECUs and route diagnostic requests to the correct ECU based on Logical Addresses, then forward responses to the original tester.
 
-### 1.4 Alive Check
+### 1.5 Diagnostic Message Handling
+
+**Status: Pending**
+
+- [ ] Implement Diagnostic Message encoding and decoding.
+- [ ] Implement Diagnostic Message Positive Acknowledgement.
+- [ ] Implement Diagnostic Message Negative Acknowledgement.
+- [ ] Validate Source Logical Address.
+- [ ] Validate Target Logical Address.
+- [ ] Validate diagnostic payload length.
+- [ ] Handle invalid Diagnostic Messages.
+- [ ] Handle unsupported Diagnostic Targets.
+- [ ] Forward diagnostic requests through the ECU routing layer.
+- [ ] Forward diagnostic responses to the originating tester.
+
+This work package covers DoIP-layer Diagnostic Message transport and acknowledgement behavior. UDS service parsing and processing belong to Phase 2 and are not part of Phase 1.
+
+**Expected Result:** Valid DoIP Diagnostic Messages are acknowledged and routed to the selected ECU; invalid or unsupported targets are handled without unintended forwarding.
+
+### 1.6 Alive Check and Additional Messages
 
 **Status: Pending**
 
 - [ ] Implement Alive Check Request.
 - [ ] Implement Alive Check Response.
 - [ ] Track tester connection status.
-- [ ] Handle Alive Check timeout.
-- [ ] Release inactive connections.
-- [ ] Handle unexpected connection termination.
-
-**Expected result:** The gateway can monitor and manage tester connection status.
-
-### 1.5 Diagnostic Message Handling
-
-**Status: Pending**
-
-- [ ] Implement Diagnostic Message.
-- [ ] Implement Diagnostic Message Positive Acknowledgement.
-- [ ] Implement Diagnostic Message Negative Acknowledgement.
-- [ ] Validate source logical address.
-- [ ] Validate target logical address.
-- [ ] Validate diagnostic payload length.
-- [ ] Handle invalid diagnostic messages.
-- [ ] Handle unsupported diagnostic targets.
-
-**Expected result:** The tester can transmit diagnostic messages through the gateway and receive appropriate DoIP responses.
-
-### 1.6 Additional DoIP Messages
-
-**Status: Pending**
-
-- [ ] Implement Entity Status Request.
-- [ ] Implement Entity Status Response.
-- [ ] Implement Diagnostic Power Mode Information Request.
-- [ ] Implement Diagnostic Power Mode Information Response.
+- [ ] Handle Alive Check timeouts.
+- [ ] Handle inactive connections.
+- [ ] Implement Entity Status Request and Response.
+- [ ] Implement Diagnostic Power Mode Information Request and Response.
 - [ ] Support relevant status and power mode fields.
 
-**Expected result:** The tester can query basic gateway status and diagnostic power mode information.
+**Expected Result:** The gateway can monitor tester connection liveness and respond to supported entity status and diagnostic power mode queries.
 
-### 1.7 TCP Connection Management
-
-**Status: Pending**
-
-- [ ] Implement TCP server initialization.
-- [ ] Implement tester connection acceptance.
-- [ ] Implement connection termination handling.
-- [ ] Support multiple tester connections where appropriate.
-- [ ] Handle TCP stream fragmentation.
-- [ ] Handle TCP message coalescing.
-- [ ] Implement receive buffering.
-- [ ] Implement message boundary reconstruction.
-- [ ] Implement connection timeout handling.
-- [ ] Implement resource cleanup.
-- [ ] Add bounded stream framing for fragmented and coalesced DoIP messages.
-- [ ] Add tests for partial Headers, partial Payloads, multiple messages in one TCP stream, idle clients, and unexpected disconnects.
-
-**Expected result:** Stable TCP-based DoIP communication.
-
-### 1.8 Multi-ECU Gateway
+### 1.7 V1.0 Integration Testing
 
 **Status: Pending**
 
-- [ ] Define ECU configuration structure.
-- [ ] Support multiple simulated ECUs.
-- [ ] Assign unique logical addresses to ECUs.
-- [ ] Implement ECU registration.
-- [ ] Implement logical address lookup.
-- [ ] Implement diagnostic routing table.
-- [ ] Route diagnostic requests to the correct ECU.
-- [ ] Return diagnostic responses to the original tester.
-- [ ] Handle unknown ECU addresses.
-- [ ] Handle unavailable ECU connections.
-- [ ] Handle routing errors.
-- [ ] Implement basic routing timeout management.
-
-**Expected result:** One DoIP gateway can manage multiple simulated ECUs and route diagnostic requests correctly.
-
-### 1.9 V1.0 Integration Testing
-
-**Status: Pending**
-
-- [ ] Test vehicle identification workflow.
-- [ ] Test routing activation workflow.
-- [ ] Test Alive Check workflow.
-- [ ] Test diagnostic message transmission.
-- [ ] Test diagnostic positive acknowledgement.
-- [ ] Test diagnostic negative acknowledgement.
+- [ ] Test the Vehicle Identification workflow.
+- [ ] Test the Routing Activation workflow.
+- [ ] Test the Alive Check workflow.
+- [ ] Test Diagnostic Message transmission.
+- [ ] Test Diagnostic Positive Acknowledgement.
+- [ ] Test Diagnostic Negative Acknowledgement.
 - [ ] Test communication with multiple ECUs.
-- [ ] Test invalid logical addresses.
+- [ ] Test invalid Logical Address handling.
 - [ ] Test connection termination.
 - [ ] Test timeout scenarios.
+- [ ] Test Tester-to-Gateway communication.
+- [ ] Test Gateway-to-ECU communication.
 
 **V1.0 Release Criteria:**
 
 - [ ] Core DoIP communication is functional.
 - [ ] Vehicle identification is functional.
 - [ ] Routing activation is functional.
-- [ ] TCP connection management is stable.
+- [ ] TCP communication is stable.
+- [ ] ECU Configuration and Routing are functional.
 - [ ] Multiple simulated ECUs are supported.
 - [ ] Diagnostic messages can be routed correctly.
 - [ ] Basic integration tests pass.
@@ -259,6 +271,8 @@ Implement the main vehicle identification mechanisms.
 ## Phase 2 — UDS Integration and Basic Diagnostic Security (V2.0)
 
 **Objective:** Integrate UDS diagnostic services and simulate realistic ECU diagnostic and reprogramming workflows.
+
+**Status:** Pending
 
 ### 2.1 UDS Diagnostic Framework
 
@@ -359,6 +373,8 @@ Focus on understanding and demonstrating diagnostic access control mechanisms.
 ## Phase 3 — Engineering Quality, Robustness and Security Testing (V3.0)
 
 **Objective:** Improve software quality, protocol robustness, test coverage, and project presentation to demonstrate professional engineering practices.
+
+**Status:** Pending
 
 ### 3.1 Unit Testing
 
@@ -490,17 +506,18 @@ Documentation is an important part of demonstrating engineering capability.
 |---|---|---|---|
 | Phase 0 | Existing Implementation Review | Completed | — |
 | Phase 1 | DoIP Core Protocol and Gateway | Pending | v1.0.0 |
-| Phase 2 | UDS Integration and Basic Security | Not Started | v2.0.0 |
-| Phase 3 | Engineering Quality and Robustness | Not Started | v3.0.0 |
-| Documentation | Technical Documentation and Demo | Not Started | — |
+| Phase 2 | UDS Integration and Basic Security | Pending | v2.0.0 |
+| Phase 3 | Engineering Quality and Robustness | Pending | v3.0.0 |
+| Documentation | Technical Documentation and Demo | Pending | — |
 
-**Status definitions:**
+**Status Definitions:**
 
-- `Pending` — Planned work has not started.
-- `Not Started` — Work has not started.
-- `In Progress` — Currently being implemented.
-- `Testing` — Implementation completed and under verification.
-- `Completed` — Acceptance criteria satisfied.
+| Status | Meaning |
+|---|---|
+| Pending | Work is planned but has not started. |
+| In Progress | Work is currently being implemented. |
+| Testing | Implementation is complete and under verification. |
+| Completed | Acceptance criteria have been satisfied. |
 
 Update this table whenever a phase or major milestone changes.
 
@@ -508,22 +525,17 @@ Update this table whenever a phase or major milestone changes.
 
 # 6. Recommended Development Priority
 
-To avoid unnecessary complexity, Phase 1 should address the reviewed baseline and its dependencies in this order:
+Follow the Phase 1 work packages in this order. Validate the existing implementation before extending it, and base any transport architecture changes on test results.
 
-1. Establish focused boundary and TCP stream tests using the existing CMake/CTest setup; do not treat the current 10/10 run as a clean rebuild.
-2. Complete Generic Header and message validation, including unsupported Payload Type and payload-length behavior.
-3. Validate Routing Activation type and Tester Logical Address, and define repeated/conflicting activation behavior.
-4. Add bounded TCP stream framing, connection lifecycle/idle-timeout handling, and resource cleanup tests; then extend connection support where appropriate.
-5. Implement Vehicle Identification, including the planned UDP Discovery flow and VIN/EID/GID handling.
-6. Define ECU configuration and logical-address lookup, then implement the routing table and multi-ECU diagnostic request/response path.
-7. Implement Alive Check and the Diagnostic Message Positive/Negative Acknowledgement behavior required by the supported diagnostic flow.
-8. Complete Phase 1 integration tests for discovery, activation, timeouts, disconnects, invalid addresses, and multi-ECU routing.
-9. Update the README and architecture/protocol documentation to describe only behavior that has been implemented and tested.
-10. After Phase 1 acceptance, integrate the UDS diagnostic framework.
-11. Implement selected UDS services and the ECU reprogramming simulation.
-12. Add basic diagnostic cybersecurity mechanisms, then continue automated robustness testing and project demonstration work.
+1. **Routing Activation Improvements:** Validate Activation Types and Tester Logical Addresses, define Response Code behavior, improve state handling, and test valid, invalid, repeated, and conflicting requests using the existing codecs and state manager.
+2. **TCP Communication Improvements:** Establish test coverage for the existing synchronous single-client path, including Generic Header and Payload boundaries, fragmentation, coalescing, timeouts, disconnects, and cleanup. Change framing or buffering only when results justify it; multiple Tester Connections are not a prerequisite.
+3. **Vehicle Identification:** Implement vehicle identification messages, VIN/EID/GID handling, Logical Address configuration, and UDP Discovery.
+4. **ECU Configuration and Routing:** Add ECU configuration, registration, Logical Address lookup, routing-table behavior, and diagnostic request/response routing for multiple simulated ECUs.
+5. **Diagnostic Message Handling:** Add DoIP Diagnostic Message encoding/decoding, address and payload validation, acknowledgements, and forwarding. Keep UDS service parsing and processing in Phase 2.
+6. **Alive Check and Additional Messages:** Add Alive Check and connection-liveness handling, followed by Entity Status and Diagnostic Power Mode messages.
+7. **V1.0 Integration Testing:** Verify discovery, activation, TCP behavior, Alive Check, diagnostic acknowledgements and routing, multiple ECUs, disconnects, invalid addresses, and timeout scenarios end to end.
 
-**Development principle:** Prioritize a working, testable implementation over adding a large number of protocol features without sufficient validation.
+After Phase 1 acceptance, proceed to Phase 2 UDS integration. Prioritize a working, testable implementation over adding a large number of protocol features without sufficient validation.
 
 ---
 
