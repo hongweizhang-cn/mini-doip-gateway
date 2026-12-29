@@ -375,6 +375,43 @@ static int expect_socket_closed(SOCKET client_socket, const char *test_name)
     return 1;
 }
 
+static int expect_timeout_close(
+    SOCKET client_socket,
+    const char *test_name,
+    DWORD observation_timeout_ms)
+{
+    DWORD receive_timeout_ms = observation_timeout_ms;
+    uint8_t received_byte;
+    int receive_result;
+    int receive_error;
+
+    if (setsockopt(
+            client_socket,
+            SOL_SOCKET,
+            SO_RCVTIMEO,
+            (const char *)&receive_timeout_ms,
+            (int)sizeof(receive_timeout_ms)) == SOCKET_ERROR) {
+        printf("FAIL: %s: could not set timeout observation window "
+            "(Winsock error %d)\n",
+            test_name, WSAGetLastError());
+        return 1;
+    }
+
+    receive_result = recv(client_socket, (char *)&received_byte, 1, 0);
+    receive_error = receive_result == SOCKET_ERROR ? WSAGetLastError() : 0;
+    if ((receive_result == 0) ||
+        ((receive_result == SOCKET_ERROR) &&
+         ((receive_error == WSAECONNRESET) ||
+          (receive_error == WSAECONNABORTED)))) {
+        return 0;
+    }
+
+    printf("FAIL: %s: connection did not close before observation timeout "
+        "(recv=%d, Winsock error=%d)\n",
+        test_name, receive_result, receive_error);
+    return 1;
+}
+
 static int test_routing_activation_socket_actions(uint16_t server_port)
 {
     SOCKET client_socket;
@@ -440,6 +477,443 @@ static int test_routing_activation_socket_actions(uint16_t server_port)
         0x10u, "activation_after_unknown_source_close");
     closesocket(client_socket);
 
+    return failures;
+}
+
+static int check_two_responses(
+    SOCKET client_socket,
+    const uint16_t expected_source_addresses[2],
+    const uint8_t expected_response_codes[2],
+    const char *test_name)
+{
+    uint8_t response_message[TEST_RESPONSE_SIZE];
+    size_t response_index;
+
+    for (response_index = 0u; response_index < 2u; ++response_index) {
+        if (receive_exact(
+                client_socket, response_message, sizeof(response_message)) != 0) {
+            printf("FAIL: %s: Response %lu was incomplete or missing\n",
+                test_name, (unsigned long)(response_index + 1u));
+            return 1;
+        }
+        if (check_response_code(
+                response_message,
+                sizeof(response_message),
+                expected_source_addresses[response_index],
+                expected_response_codes[response_index]) != 0) {
+            printf("FAIL: %s: Response %lu was out of order or incorrect\n",
+                test_name, (unsigned long)(response_index + 1u));
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static int test_back_to_back_doip_messages(uint16_t server_port)
+{
+    const char *name = "back_to_back_doip_messages";
+    const uint16_t expected_source_addresses[2] = {0x0E00u, 0x0E01u};
+    const uint8_t expected_response_codes[2] = {0x10u, 0x02u};
+    SOCKET client_socket = INVALID_SOCKET;
+    uint8_t request_stream[TEST_REQUEST_SIZE * 2u];
+    int failures = 0;
+
+    if ((build_request_message_with_type(
+             0x0E00u,
+             DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+             request_stream,
+             TEST_REQUEST_SIZE) != 0) ||
+        (build_request_message_with_type(
+             0x0E01u,
+             DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+             request_stream + TEST_REQUEST_SIZE,
+             TEST_REQUEST_SIZE) != 0)) {
+        printf("FAIL: %s: Request stream construction failed\n", name);
+        return 1;
+    }
+
+    client_socket = connect_to_server(server_port);
+    if (client_socket == INVALID_SOCKET) {
+        printf("FAIL: %s: could not connect to server\n", name);
+        return 1;
+    }
+
+    if (send_all(client_socket, request_stream, sizeof(request_stream)) != 0) {
+        printf("FAIL: %s: could not send both complete Requests\n", name);
+        failures++;
+        goto cleanup;
+    }
+
+    failures += check_two_responses(
+        client_socket,
+        expected_source_addresses,
+        expected_response_codes,
+        name);
+    if (failures == 0) {
+        failures += expect_socket_closed(client_socket, name);
+    }
+
+cleanup:
+    if (client_socket != INVALID_SOCKET) {
+        closesocket(client_socket);
+    }
+    return failures;
+}
+
+static int test_multiple_messages_in_small_writes(uint16_t server_port)
+{
+    const char *name = "multiple_messages_in_small_writes";
+    const size_t write_sizes[] = {1u, 4u, 7u, 2u, 3u, 6u, 7u};
+    const uint16_t expected_source_addresses[2] = {0x0E01u, 0x0E00u};
+    const uint8_t expected_response_codes[2] = {0x10u, 0x02u};
+    SOCKET client_socket = INVALID_SOCKET;
+    uint8_t request_stream[TEST_REQUEST_SIZE * 2u];
+    size_t stream_offset = 0u;
+    size_t write_index;
+    int failures = 0;
+
+    if ((build_request_message_with_type(
+             0x0E01u,
+             DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+             request_stream,
+             TEST_REQUEST_SIZE) != 0) ||
+        (build_request_message_with_type(
+             0x0E00u,
+             DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+             request_stream + TEST_REQUEST_SIZE,
+             TEST_REQUEST_SIZE) != 0)) {
+        printf("FAIL: %s: Request stream construction failed\n", name);
+        return 1;
+    }
+
+    client_socket = connect_to_server(server_port);
+    if (client_socket == INVALID_SOCKET) {
+        printf("FAIL: %s: could not connect to server\n", name);
+        return 1;
+    }
+
+    for (write_index = 0u;
+         write_index < sizeof(write_sizes) / sizeof(write_sizes[0]);
+         ++write_index) {
+        if (send_all(
+                client_socket,
+                request_stream + stream_offset,
+                write_sizes[write_index]) != 0) {
+            printf("FAIL: %s: write %lu failed\n",
+                name, (unsigned long)(write_index + 1u));
+            failures++;
+            goto cleanup;
+        }
+        stream_offset += write_sizes[write_index];
+    }
+
+    if (stream_offset != sizeof(request_stream)) {
+        printf("FAIL: %s: test write sizes did not cover the stream\n", name);
+        failures++;
+        goto cleanup;
+    }
+
+    failures += check_two_responses(
+        client_socket,
+        expected_source_addresses,
+        expected_response_codes,
+        name);
+    if (failures == 0) {
+        failures += expect_socket_closed(client_socket, name);
+    }
+
+cleanup:
+    if (client_socket != INVALID_SOCKET) {
+        closesocket(client_socket);
+    }
+    return failures;
+}
+
+static int test_abrupt_disconnect_resets_routing_activation(
+    uint16_t server_port)
+{
+    const char *name = "abrupt_disconnect_resets_routing_activation";
+    SOCKET tester_a_socket = INVALID_SOCKET;
+    SOCKET tester_b_socket = INVALID_SOCKET;
+    struct linger abortive_close;
+    int failures = 0;
+
+    tester_a_socket = connect_to_server(server_port);
+    if (tester_a_socket == INVALID_SOCKET) {
+        printf("FAIL: %s: Tester A could not connect\n", name);
+        return 1;
+    }
+    if (send_activation_and_check(
+            tester_a_socket,
+            0x0E00u,
+            DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+            0x10u,
+            "tester_a_activated_sa_0e00") != 0) {
+        failures++;
+        goto cleanup;
+    }
+
+    abortive_close.l_onoff = 1u;
+    abortive_close.l_linger = 0u;
+    if (setsockopt(
+            tester_a_socket,
+            SOL_SOCKET,
+            SO_LINGER,
+            (const char *)&abortive_close,
+            (int)sizeof(abortive_close)) == SOCKET_ERROR) {
+        printf("FAIL: %s: could not enable abortive close (Winsock error %d)\n",
+            name, WSAGetLastError());
+        failures++;
+        goto cleanup;
+    }
+    closesocket(tester_a_socket);
+    tester_a_socket = INVALID_SOCKET;
+
+    tester_b_socket = connect_to_server(server_port);
+    if (tester_b_socket == INVALID_SOCKET) {
+        printf("FAIL: %s: Tester B could not reconnect\n", name);
+        failures++;
+        goto cleanup;
+    }
+    failures += send_activation_and_check(
+        tester_b_socket,
+        0x0E01u,
+        DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+        0x10u,
+        "tester_b_activated_sa_0e01_after_tester_a_abort");
+
+cleanup:
+    if (tester_a_socket != INVALID_SOCKET) {
+        closesocket(tester_a_socket);
+    }
+    if (tester_b_socket != INVALID_SOCKET) {
+        closesocket(tester_b_socket);
+    }
+    return failures;
+}
+
+static int test_initial_inactivity_timeout(uint16_t server_port)
+{
+    const char *name = "initial_inactivity_timeout";
+    SOCKET client_socket = connect_to_server(server_port);
+    int failures;
+
+    if (client_socket == INVALID_SOCKET) {
+        printf("FAIL: %s: could not connect to server\n", name);
+        return 1;
+    }
+
+    failures = expect_timeout_close(client_socket, name, 5000u);
+    closesocket(client_socket);
+    return failures;
+}
+
+static int test_header_timeout_and_different_sa_reconnect(
+    uint16_t server_port)
+{
+    const char *name = "header_timeout_and_different_sa_reconnect";
+    SOCKET tester_a_socket = INVALID_SOCKET;
+    SOCKET tester_b_socket = INVALID_SOCKET;
+    uint8_t request_message[TEST_REQUEST_SIZE];
+    int failures = 0;
+
+    if (build_request_message(0x0E00u, request_message, sizeof(request_message)) != 0) {
+        printf("FAIL: %s: Request construction failed\n", name);
+        return 1;
+    }
+
+    tester_a_socket = connect_to_server(server_port);
+    if (tester_a_socket == INVALID_SOCKET) {
+        printf("FAIL: %s: Tester A could not connect\n", name);
+        return 1;
+    }
+    if (send_activation_and_check(
+            tester_a_socket,
+            0x0E00u,
+            DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+            0x10u,
+            "header_timeout_tester_a_activation") != 0) {
+        failures++;
+        goto cleanup;
+    }
+    if (send_all(tester_a_socket, request_message, 3u) != 0) {
+        printf("FAIL: %s: could not send partial Header\n", name);
+        failures++;
+        goto cleanup;
+    }
+    failures += expect_timeout_close(tester_a_socket, name, 5000u);
+    closesocket(tester_a_socket);
+    tester_a_socket = INVALID_SOCKET;
+    if (failures != 0) {
+        goto cleanup;
+    }
+
+    tester_b_socket = connect_to_server(server_port);
+    if (tester_b_socket == INVALID_SOCKET) {
+        printf("FAIL: %s: Tester B could not connect after timeout\n", name);
+        failures++;
+        goto cleanup;
+    }
+    failures += send_activation_and_check(
+        tester_b_socket,
+        0x0E01u,
+        DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+        0x10u,
+        "different_sa_activation_after_header_timeout");
+
+cleanup:
+    if (tester_a_socket != INVALID_SOCKET) {
+        closesocket(tester_a_socket);
+    }
+    if (tester_b_socket != INVALID_SOCKET) {
+        closesocket(tester_b_socket);
+    }
+    return failures;
+}
+
+static int test_slow_partial_header_timeout(uint16_t server_port)
+{
+    const char *name = "slow_partial_header_timeout";
+    SOCKET client_socket = INVALID_SOCKET;
+    uint8_t request_message[TEST_REQUEST_SIZE];
+    size_t byte_index;
+    int failures = 0;
+
+    if (build_request_message(0x0E00u, request_message, sizeof(request_message)) != 0) {
+        printf("FAIL: %s: Request construction failed\n", name);
+        return 1;
+    }
+    client_socket = connect_to_server(server_port);
+    if (client_socket == INVALID_SOCKET) {
+        printf("FAIL: %s: could not connect to server\n", name);
+        return 1;
+    }
+    if (send_activation_and_check(
+            client_socket,
+            0x0E00u,
+            DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+            0x10u,
+            "slow_header_activation") != 0) {
+        failures++;
+        goto cleanup;
+    }
+
+    for (byte_index = 0u; byte_index < 3u; ++byte_index) {
+        if (send_all(
+                client_socket, request_message + byte_index, 1u) != 0) {
+            printf("FAIL: %s: partial Header write failed\n", name);
+            failures++;
+            goto cleanup;
+        }
+        if (byte_index < 2u) {
+            Sleep(700u);
+        }
+    }
+    failures += expect_timeout_close(client_socket, name, 1500u);
+
+cleanup:
+    if (client_socket != INVALID_SOCKET) {
+        closesocket(client_socket);
+    }
+    return failures;
+}
+
+static int test_partial_payload_timeout(uint16_t server_port)
+{
+    const char *name = "partial_payload_timeout";
+    SOCKET client_socket = INVALID_SOCKET;
+    uint8_t request_message[TEST_REQUEST_SIZE];
+    int failures = 0;
+
+    if (build_request_message(0x0E00u, request_message, sizeof(request_message)) != 0) {
+        printf("FAIL: %s: Request construction failed\n", name);
+        return 1;
+    }
+    client_socket = connect_to_server(server_port);
+    if (client_socket == INVALID_SOCKET) {
+        printf("FAIL: %s: could not connect to server\n", name);
+        return 1;
+    }
+    if (send_activation_and_check(
+            client_socket,
+            0x0E00u,
+            DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+            0x10u,
+            "partial_payload_activation") != 0) {
+        failures++;
+        goto cleanup;
+    }
+    if (send_all(
+            client_socket,
+            request_message,
+            DOIP_GENERIC_HEADER_SIZE + 2u) != 0) {
+        printf("FAIL: %s: could not send Header and partial Payload\n", name);
+        failures++;
+        goto cleanup;
+    }
+    failures += expect_timeout_close(client_socket, name, 5000u);
+
+cleanup:
+    if (client_socket != INVALID_SOCKET) {
+        closesocket(client_socket);
+    }
+    return failures;
+}
+
+static int test_slow_partial_payload_timeout(uint16_t server_port)
+{
+    const char *name = "slow_partial_payload_timeout";
+    SOCKET client_socket = INVALID_SOCKET;
+    uint8_t request_message[TEST_REQUEST_SIZE];
+    size_t payload_byte_index;
+    int failures = 0;
+
+    if (build_request_message(0x0E00u, request_message, sizeof(request_message)) != 0) {
+        printf("FAIL: %s: Request construction failed\n", name);
+        return 1;
+    }
+    client_socket = connect_to_server(server_port);
+    if (client_socket == INVALID_SOCKET) {
+        printf("FAIL: %s: could not connect to server\n", name);
+        return 1;
+    }
+    if (send_activation_and_check(
+            client_socket,
+            0x0E00u,
+            DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+            0x10u,
+            "slow_payload_activation") != 0) {
+        failures++;
+        goto cleanup;
+    }
+    if (send_all(
+            client_socket,
+            request_message,
+            DOIP_GENERIC_HEADER_SIZE + 1u) != 0) {
+        printf("FAIL: %s: could not send Header and first Payload byte\n", name);
+        failures++;
+        goto cleanup;
+    }
+
+    for (payload_byte_index = 1u; payload_byte_index < 4u;
+         ++payload_byte_index) {
+        Sleep(700u);
+        if (send_all(
+                client_socket,
+                request_message + DOIP_GENERIC_HEADER_SIZE + payload_byte_index,
+                1u) != 0) {
+            printf("FAIL: %s: slow Payload write failed\n", name);
+            failures++;
+            goto cleanup;
+        }
+    }
+    failures += expect_timeout_close(client_socket, name, 1500u);
+
+cleanup:
+    if (client_socket != INVALID_SOCKET) {
+        closesocket(client_socket);
+    }
     return failures;
 }
 
@@ -567,6 +1041,16 @@ static int test_server_lifecycle_and_stream_handling(void)
     closesocket(client_socket);
     client_socket = INVALID_SOCKET;
     failures += test_routing_activation_socket_actions(server.bound_port);
+    failures += test_back_to_back_doip_messages(server.bound_port);
+    failures += test_multiple_messages_in_small_writes(server.bound_port);
+    failures += test_abrupt_disconnect_resets_routing_activation(
+        server.bound_port);
+    failures += test_initial_inactivity_timeout(server.bound_port);
+    failures += test_header_timeout_and_different_sa_reconnect(
+        server.bound_port);
+    failures += test_slow_partial_header_timeout(server.bound_port);
+    failures += test_partial_payload_timeout(server.bound_port);
+    failures += test_slow_partial_payload_timeout(server.bound_port);
 
     client_socket = connect_to_server(server.bound_port);
     if (client_socket == INVALID_SOCKET) {

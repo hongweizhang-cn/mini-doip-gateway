@@ -126,6 +126,26 @@ endif()
 
 add_test(NAME test_doip_routing_activation_state COMMAND test_doip_routing_activation_state)
 
+add_executable(test_doip_tcp_deadline
+    test_doip_tcp_deadline.c
+)
+
+target_include_directories(test_doip_tcp_deadline PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src
+)
+
+target_link_libraries(test_doip_tcp_deadline PRIVATE doip_core)
+
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_doip_tcp_deadline PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+endif()
+
+add_test(NAME test_doip_tcp_deadline COMMAND test_doip_tcp_deadline)
+
 if(WIN32)
     add_executable(test_doip_tcp_server
         test_doip_tcp_server.c
@@ -142,7 +162,7 @@ if(WIN32)
     endif()
 
     add_test(NAME test_doip_tcp_server COMMAND test_doip_tcp_server)
-    set_tests_properties(test_doip_tcp_server PROPERTIES TIMEOUT 15)
+    set_tests_properties(test_doip_tcp_server PROPERTIES TIMEOUT 45)
 
     add_executable(test_doip_tester
         test_doip_tester.c

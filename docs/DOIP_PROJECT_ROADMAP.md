@@ -11,16 +11,16 @@
 
 ## Current Project Status
 
-- **Current Stage:** Phase 0 is Completed; Phase 1 is In Progress. Phase 1.1 is Completed and Phase 1.2 is Pending.
-- **Completed Work:** The Phase 0 review is documented in [PHASE0_IMPLEMENTATION_REVIEW.md](./PHASE0_IMPLEMENTATION_REVIEW.md), and Phase 1.1 Routing Activation decisions and limitations are documented in [PHASE1_1_ROUTING_ACTIVATION_DESIGN.md](./PHASE1_1_ROUTING_ACTIVATION_DESIGN.md). The project has eight portable/protocol unit-test targets and two Windows TCP integration-test targets.
+- **Current Stage:** Phase 0 is Completed; Phase 1 is In Progress. Phases 1.1 and 1.2 are Completed.
+- **Completed Work:** The Phase 0 review is documented in [PHASE0_IMPLEMENTATION_REVIEW.md](./PHASE0_IMPLEMENTATION_REVIEW.md), Phase 1.1 Routing Activation decisions and limitations are documented in [PHASE1_1_ROUTING_ACTIVATION_DESIGN.md](./PHASE1_1_ROUTING_ACTIVATION_DESIGN.md), and Phase 1.2 TCP behavior and timeout implementation are recorded in [PHASE1_2_TCP_COMMUNICATION_ASSESSMENT.md](./PHASE1_2_TCP_COMMUNICATION_ASSESSMENT.md) and [PHASE1_2_TCP_TIMEOUT_DESIGN.md](./PHASE1_2_TCP_TIMEOUT_DESIGN.md). The project has nine portable/protocol unit-test targets and two Windows TCP integration-test targets.
 - **Implementation Baseline:**
 
   | Area | Status | Existing Capability |
   |---|---|---|
   | Generic Header | Partially Implemented | 8-byte encoding/decoding, Protocol Version and Inverse Version validation, and basic Payload Length encoding/decoding and checks. |
   | Routing Activation | Phase 1.1 Completed (scoped implementation) | Supports Activation Types `0x00` and `0x01`, exact configured client-SA validation, response codes `0x00`, `0x02`, `0x06`, and `0x10`, same-socket/same-SA retries, explicit close-after-response behavior, and disconnect state reset. This is not complete ISO 13400-2 coverage. |
-  | TCP Communication | Partially Implemented | Windows Winsock TCP Server and Tester, basic single-client synchronous communication, `receive_exact()` short-read handling, `send_all()` short-write handling, and Header-then-Payload reception. |
-  | Build and Tests | Already Implemented | C99, CMake, CTest, eight portable/protocol unit-test targets, and two Windows TCP integration-test targets. |
+  | TCP Communication | Phase 1.2 Completed (scoped implementation) | Windows Winsock single-client synchronous Server/Tester, byte-stream framing regression coverage, 2 s Initial and 5 min General Inactivity timers, project Header/Payload receive deadlines, and Send no-progress/absolute deadlines. This is not complete ISO 13400-2 coverage. |
+  | Build and Tests | Already Implemented | C99, CMake, CTest, nine portable/protocol unit-test targets, and two Windows TCP integration-test targets. |
   | Vehicle Identification and UDP Discovery | Not Implemented | No vehicle identification workflow or UDP discovery. |
   | Alive Check | Not Implemented | No Alive Check messages or timeout handling. |
   | Diagnostic Message / ACK / NACK | Not Implemented | No DoIP diagnostic message transport or acknowledgement handling. |
@@ -28,15 +28,15 @@
   | UDS Service Integration | Not Implemented | No UDS service dispatcher or service implementation. |
   | Diagnostic Security and Systematic Fuzzing | Not Implemented | No complete diagnostic security mechanisms or systematic fuzz/security testing. |
 
-- **Latest Phase 1.1 Verification:** Clean Build passed (35 build steps); CTest passed 10/10; `git diff --check` passed. These results validate the current implementation and tests only; they do not establish complete protocol, security, or ISO conformance.
-- **Major Remaining Gaps:** TCP timeout/coalescing coverage; Routing Activation Response Code `0x01` capacity rejection and `0x03` cross-socket duplicate-SA handling; Vehicle Identification and UDP Discovery; Alive Check; Diagnostic Message/ACK/NACK; ECU Configuration and Routing Table; Multi-ECU Routing; UDS Service Integration; complete diagnostic security mechanisms; and systematic fuzz/security testing.
+- **Latest Phase 1.2 Verification:** Clean Build passed (38 build steps); full CTest passed 11/11; `test_doip_tcp_server` passed three consecutive standalone runs; `git diff --check` passed. These results validate the current implementation and tests only; they do not establish complete protocol, security, or ISO conformance.
+- **Phase 1.2 Validation Limits:** The 5-minute General Inactivity timer and Server Send-stall deadlines are tested with synthetic-time helper tests, not long or timing-sensitive loopback stalls. No public timeout configuration API or test-only production hook was introduced.
+- **Major Remaining Gaps:** Routing Activation Response Code `0x01` capacity rejection and `0x03` cross-socket duplicate-SA handling; Vehicle Identification and UDP Discovery; Alive Check; Diagnostic Message/ACK/NACK; ECU Configuration and Routing Table; Multi-ECU Routing; UDS Service Integration; complete diagnostic security mechanisms; and systematic fuzz/security testing.
 - **Next Focus:**
-  1. Phase 1.2 — TCP Communication Improvements.
-  2. Phase 1.3 — Vehicle Identification.
-  3. Phase 1.4 — ECU Configuration and Routing.
-  4. Phase 1.5 — Diagnostic Message Handling.
-  5. Phase 1.6 — Alive Check and Additional Messages.
-  6. Phase 1.7 — V1.0 Integration Testing.
+  1. Phase 1.3 — Vehicle Identification.
+  2. Phase 1.4 — ECU Configuration and Routing.
+  3. Phase 1.5 — Diagnostic Message Handling.
+  4. Phase 1.6 — Alive Check and Additional Messages.
+  5. Phase 1.7 — V1.0 Integration Testing.
 
 ---
 
@@ -114,7 +114,7 @@ The following principles apply throughout the project.
 
 **Objective:** Implement the essential DoIP communication mechanisms and build a functional multi-ECU diagnostic gateway.
 
-**Status:** In Progress. Phase 1.1 is complete. Phase 1.2 through Phase 1.7 remain pending. Existing Generic Header, Routing Activation, and single-client TCP capabilities are a baseline to validate and improve, not features to reimplement from scratch.
+**Status:** In Progress. Phases 1.1 and 1.2 are complete; Phases 1.3 through 1.7 remain pending. Existing Generic Header, Routing Activation, and single-client TCP capabilities are a baseline to validate and improve, not features to reimplement from scratch.
 
 ### 1.1 Routing Activation Improvements
 
@@ -144,7 +144,7 @@ Completed implementation:
 
 ### 1.2 TCP Communication Improvements
 
-**Status: Pending**
+**Status: Completed**
 
 Existing baseline:
 
@@ -154,19 +154,20 @@ Existing baseline:
 - `send_all()` handling for TCP short writes.
 - Generic Header reception followed by Payload reception based on Payload Length.
 
-Planned work:
+Completed work:
 
-- [ ] Establish TCP stream handling test coverage before changing the receive architecture.
-- [ ] Test partial Generic Header reception.
-- [ ] Test partial Payload reception.
-- [ ] Test multiple DoIP messages received in one TCP stream.
-- [ ] Test connection timeouts and idle connections.
-- [ ] Test unexpected disconnects and resource cleanup.
-- [ ] Add or adjust bounded stream framing or receive buffering only when justified by implementation behavior and test results.
+- [x] Establish TCP stream handling test coverage before changing the receive architecture.
+- [x] Test partial Generic Header reception.
+- [x] Test partial Payload reception.
+- [x] Test multiple DoIP messages received in one TCP stream, including back-to-back messages and small application writes.
+- [x] Implement the standard 2-second Initial and 5-minute General TCP_DATA Inactivity timers.
+- [x] Implement project-policy Header Completion, Payload Completion, Send no-progress, and absolute Send deadlines.
+- [x] Test timeout cleanup, Server reuse, and different-SA activation after timeout; preserve stop responsiveness.
+- [x] Run Clean Build, full CTest, three consecutive TCP Server integration runs, and `git diff --check`.
 
-Keep the current single-client architecture initially. Multiple Tester Connections are not a prerequisite for the TCP reliability work in this work package. Do not introduce a ring buffer or asynchronous architecture without evidence that it is needed.
+The 5-minute General Inactivity behavior and Send-stall deadline arithmetic are covered with synthetic-time helper tests rather than long or unreliable loopback tests. No public timeout configuration API or test-only production hook was added. Keep the current single-client architecture; multiple Tester Connections are not a prerequisite for TCP reliability.
 
-**Expected Result:** The existing synchronous TCP path has tested, bounded behavior for partial and coalesced input, timeouts, disconnects, and resource cleanup.
+**Result:** The existing synchronous TCP path has bounded behavior for partial and coalesced input, timeouts, disconnects, and resource cleanup. This scoped work does not claim complete ISO 13400-2 compliance.
 
 ### 1.3 Vehicle Identification
 
@@ -511,7 +512,7 @@ Documentation is an important part of demonstrating engineering capability.
 |---|---|---|---|
 | Phase 0 | Existing Implementation Review | Completed | — |
 | Phase 1.1 | Routing Activation Improvements | Completed | v1.0.0 |
-| Phase 1.2 | TCP Communication Improvements | Pending | v1.0.0 |
+| Phase 1.2 | TCP Communication Improvements | Completed | v1.0.0 |
 | Phase 1 | DoIP Core Protocol and Gateway | In Progress | v1.0.0 |
 | Phase 2 | UDS Integration and Basic Security | Pending | v2.0.0 |
 | Phase 3 | Engineering Quality and Robustness | Pending | v3.0.0 |
@@ -532,14 +533,13 @@ Update this table whenever a phase or major milestone changes.
 
 # 6. Recommended Development Priority
 
-Phase 1.1 Routing Activation Improvements is complete. **Phase 1.2 — TCP Communication Improvements is the next development task.** Validate the existing implementation before extending it, and base any transport architecture changes on test results.
+Phases 1.1 and 1.2 are complete. **Phase 1.3 — Vehicle Identification is the next development task.** Validate the existing implementation before extending it, and base any transport architecture changes on test results.
 
-1. **TCP Communication Improvements (Phase 1.2):** Establish test coverage for the existing synchronous single-client path, including partial Generic Headers, partial Payloads, multiple messages in one TCP stream, timeouts, idle connections, unexpected disconnects, and cleanup. Change framing or buffering only when results justify it; multiple Tester Connections are not a prerequisite.
-2. **Vehicle Identification (Phase 1.3):** Implement vehicle identification messages, VIN/EID/GID handling, Logical Address configuration, and UDP Discovery.
-3. **ECU Configuration and Routing (Phase 1.4):** Add ECU configuration, registration, Logical Address lookup, routing-table behavior, and diagnostic request/response routing for multiple simulated ECUs.
-4. **Diagnostic Message Handling (Phase 1.5):** Add DoIP Diagnostic Message encoding/decoding, address and payload validation, acknowledgements, and forwarding. Keep UDS service parsing and processing in Phase 2.
-5. **Alive Check and Additional Messages (Phase 1.6):** Add Alive Check and connection-liveness handling, followed by Entity Status and Diagnostic Power Mode messages.
-6. **V1.0 Integration Testing (Phase 1.7):** Verify discovery, activation, TCP behavior, Alive Check, diagnostic acknowledgements and routing, multiple ECUs, disconnects, invalid addresses, and timeout scenarios end to end.
+1. **Vehicle Identification (Phase 1.3):** Implement vehicle identification messages, VIN/EID/GID handling, Logical Address configuration, and UDP Discovery.
+2. **ECU Configuration and Routing (Phase 1.4):** Add ECU configuration, registration, Logical Address lookup, routing-table behavior, and diagnostic request/response routing for multiple simulated ECUs.
+3. **Diagnostic Message Handling (Phase 1.5):** Add DoIP Diagnostic Message encoding/decoding, address and payload validation, acknowledgements, and forwarding. Keep UDS service parsing and processing in Phase 2.
+4. **Alive Check and Additional Messages (Phase 1.6):** Add Alive Check and connection-liveness handling, followed by Entity Status and Diagnostic Power Mode messages.
+5. **V1.0 Integration Testing (Phase 1.7):** Verify discovery, activation, TCP behavior, Alive Check, diagnostic acknowledgements and routing, multiple ECUs, disconnects, invalid addresses, and timeout scenarios end to end.
 
 After Phase 1 acceptance, proceed to Phase 2 UDS integration. Prioritize a working, testable implementation over adding a large number of protocol features without sufficient validation.
 
@@ -569,4 +569,4 @@ The ultimate goal is to use this project as a practical portfolio demonstrating 
 
 **Current Version:** Pre-v1.0; Phase 1 In Progress
 
-**Next Milestone:** Phase 1.2 — TCP Communication Improvements
+**Next Milestone:** Phase 1.3 — Vehicle Identification
