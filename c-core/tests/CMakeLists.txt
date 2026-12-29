@@ -142,6 +142,22 @@ endif()
 
 add_test(NAME test_doip_vehicle_identity COMMAND test_doip_vehicle_identity)
 
+add_executable(test_doip_vehicle_identification
+    test_doip_vehicle_identification.c
+)
+
+target_link_libraries(test_doip_vehicle_identification PRIVATE doip_core)
+
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(test_doip_vehicle_identification PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+endif()
+
+add_test(NAME test_doip_vehicle_identification COMMAND test_doip_vehicle_identification)
+
 add_executable(test_doip_tcp_deadline
     test_doip_tcp_deadline.c
 )

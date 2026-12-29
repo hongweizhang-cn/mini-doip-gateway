@@ -8,6 +8,7 @@ add_library(doip_core STATIC
     src/doip_routing_activation.c
     src/doip_routing_activation_state.c
     src/doip_routing_activation_response.c
+    src/doip_vehicle_identification.c
     src/doip_vehicle_identity.c
 )
 
