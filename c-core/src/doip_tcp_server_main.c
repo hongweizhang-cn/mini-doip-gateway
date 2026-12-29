@@ -12,7 +12,11 @@
 #define DEFAULT_BIND_ADDRESS "127.0.0.1"
 #define DEFAULT_PORT 13400u
 #define DEFAULT_ENTITY_LOGICAL_ADDRESS 0x1000u
-#define DEFAULT_CONFLICT_RESPONSE_CODE 0x03u
+
+static const uint16_t configured_client_logical_addresses[] = {
+    0x0E00u,
+    0x0E01u
+};
 
 static doip_tcp_server_t *active_server;
 
@@ -68,7 +72,9 @@ int main(int argc, char **argv)
         bind_address,
         port,
         (uint16_t)DEFAULT_ENTITY_LOGICAL_ADDRESS,
-        (uint8_t)DEFAULT_CONFLICT_RESPONSE_CODE);
+        configured_client_logical_addresses,
+        sizeof(configured_client_logical_addresses) /
+            sizeof(configured_client_logical_addresses[0]));
     if (result != DOIP_RESULT_OK) {
         fprintf(stderr, "Server configuration is invalid (result %d).\n", (int)result);
         return EXIT_FAILURE;

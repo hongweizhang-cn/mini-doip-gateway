@@ -182,17 +182,17 @@ Answer project questions from source evidence rather than generic textbook defin
 
 **Possible Follow-up:** What Request checks happen before the state update?
 
-**Answering Approach:** The Gateway has already validated the Message, Payload Type, 7-byte Body, and Reserved bytes. The state module itself does not validate Activation Type or address policy.
+**Answering Approach:** The Gateway validates the complete Message, Payload Type, 7-byte Body, and Reserved bytes, then checks the Activation Type and exact configured client-SA list before invoking the state module. The state module itself does not validate Activation Type or address policy.
 
 ### Q18. What is the difference between a same-address and different-address retry?
 
-**Answer:** While active, a request from the same address is idempotently successful with `0x10`. A different address receives the configured conflict code, and the current active address is preserved.
+**Answer:** While active, a request from the same configured address is successful with `0x10` for either supported Type (`0x00` or `0x01`); Type equality is not required. A different configured SA on the same socket receives `0x02`; the active address remains unchanged until the socket is closed. An SA outside the exact configured list receives `0x00`. Unsupported Types are checked first and receive `0x06`, even on a repeated same-SA Request.
 
 **Code References:** `doip_routing_activation_state.c`; tests `test_same_client_reactivation_is_idempotent` and `test_different_client_rejected_without_overwrite`.
 
-**Possible Follow-up:** Where does `0x03` come from?
+**Possible Follow-up:** Why does the current Gateway not generate `0x03`?
 
-**Answering Approach:** It is the Server main function’s default configuration passed into the Gateway. The State API receives the code as a parameter and does not claim it is universal standard policy.
+**Answering Approach:** `0x03` requires the same SA to be active on a different TCP_DATA socket. The current server and Gateway represent one socket context only, so they do not fabricate this cross-socket state. A different SA on the same socket is the `0x02` case.
 
 ### Q19. Can insufficient output capacity activate the state and then fail?
 

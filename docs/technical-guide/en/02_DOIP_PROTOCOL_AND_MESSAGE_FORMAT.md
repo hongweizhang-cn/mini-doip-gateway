@@ -29,11 +29,11 @@ Offsets are relative to the Payload Body. Add 8 to obtain absolute offsets in th
 
 | Body offset | Width | Field / project representation | Handling |
 |---:|---:|---|---|
-| 0–1 | 2 | Source / Tester Logical Address, `source_address` | Request Codec reads/writes big-endian; the Gateway uses it as the client identifier in its single state context. |
-| 2 | 1 | Activation Type, `activation_type` | Preserved by the Codec; the current state logic does not validate it or make decisions based on it. |
+| 0–1 | 2 | Source / Tester Logical Address, `source_address` | Request Codec reads/writes big-endian; Gateway requires an exact match in its configured client-SA list before state processing. |
+| 2 | 1 | Activation Type, `activation_type` | Preserved by the Codec; Gateway supports `0x00` and `0x01` and rejects every other value with `0x06`. |
 | 3–6 | 4 | Reserved | Encoder writes zeros; decoder requires all four bytes to be zero. |
 
-In the general Routing Activation concept, a Tester requests a logical routing context from a Gateway. This project’s acceptance policy only checks whether the context is inactive and whether the logical address matches; it is not a complete authorization policy. The Request Body must be exactly 7 bytes. A longer body, including extension data, returns `DOIP_RESULT_UNSUPPORTED` rather than being parsed.
+In the general Routing Activation concept, a Tester requests a logical routing context from a Gateway. This project supports only its configured client SAs and Activation Types `0x00`/`0x01`; this is not a complete authorization policy or Table 13 range validator. The Request Body must be exactly 7 bytes. A longer body, including extension data, returns `DOIP_RESULT_UNSUPPORTED` rather than being parsed.
 
 ## Routing Activation Response: Basic 9-Byte Body
 
@@ -41,17 +41,17 @@ In the general Routing Activation concept, a Tester requests a logical routing c
 |---:|---:|---|---|
 | 0–1 | 2 | Client Logical Address, `client_logical_address` | Copied from the decoded Request’s `source_address`. |
 | 2–3 | 2 | DoIP Entity Logical Address, `doip_entity_logical_address` | Supplied by Gateway configuration; the Tester compares it with its expected value. |
-| 4 | 1 | Response Code, `response_code` | Codec preserves the value; the state module uses `0x10` for success, while the Server configures `0x03` as its default conflict code. The Tester accepts only `0x10`. |
+| 4 | 1 | Response Code, `response_code` | Codec preserves the value; Gateway policy uses `0x00`, `0x02`, `0x06`, or `0x10`. The Tester accepts only `0x10`. |
 | 5–8 | 4 | Reserved | Encoder writes zeros; decoder requires zeros. |
 
-For a 13-byte Body, the Response Decoder returns `DOIP_RESULT_UNSUPPORTED` (the header comment associates this with a 4-byte OEM-specific extension). A body shorter than 9 bytes returns `BUFFER_TOO_SMALL`; other non-9-byte lengths return `INVALID_LENGTH`. The Codec does not decide whether a Response Code is valid.
+For a 13-byte Body, the Response Decoder returns `DOIP_RESULT_UNSUPPORTED` (the header comment associates this with a 4-byte OEM-specific extension). A body shorter than 9 bytes returns `BUFFER_TOO_SMALL`; other non-9-byte lengths return `INVALID_LENGTH`. The Codec does not decide whether a Response Code is valid. Gateway does not generate `0x01` or `0x03` because it does not accept/model a contender socket; it does not generate optional `0x04`, `0x05`, `0x07`, or `0x11`.
 
 ## Logical Address, Activation Type, and Response Code
 
-- **Logical Address:** a 16-bit identifier in DoIP messages. This project uses the Request’s `source_address` as the one logical client identity and uses a configured Entity address in the Response. The code does not validate address ranges against a vehicle-specific configuration.
-- **Activation Type:** one byte in the Request. The code stores it in the decoded structure, but the state function never reads it. Therefore, the project does not implement an activation-type policy.
-- **Response Code:** one result byte. The state module maps the first request while inactive and a retry from the active address to `0x10`; a different address receives the configured `conflict_response_code`. The Response Codec does not interpret it, while the Tester treats any value other than `0x10` as failure.
-- The source does not define a complete response-code set or common semantic mapping. `0x03` is the Server main function’s default conflict configuration, not a universally correct policy for every deployment.
+- **Logical Address:** a 16-bit identifier in DoIP messages. The Gateway accepts only exact client Source Addresses supplied in its project configuration and checks that none conflicts with the configured Entity address. This allow-list is a project allocation policy, not a general ISO-valid address range.
+- **Activation Type:** one byte in the Request. The Gateway supports mandatory Types `0x00` and `0x01`. Other Types, including reserved and unconfigured optional VM-specific values, receive `0x06`.
+- **Response Code:** one result byte. The Gateway returns `0x00` for an unconfigured SA, `0x02` when a different configured SA is requested on the active socket, `0x06` for an unsupported Type, and `0x10` on successful activation. `0x03` is not generated because the current single-socket context cannot represent another active TCP_DATA socket.
+- The Gateway returns an explicit connection action. The TCP Server closes after fully sending `0x00`, `0x02`, or `0x06`; successful `0x10` keeps the socket open. `0x04`, `0x05`, `0x07`, and `0x11` are deferred and not generated.
 
 ## Network Byte Order (Big-Endian)
 
@@ -85,7 +85,7 @@ A successful Response for Entity `0x1000` and Response Code `0x10` is:
 | Header (8 bytes)       | Response Body (9 bytes)         |
 ```
 
-For a different logical address, if the Server uses its default conflict code `0x03`, only the Response Code byte in the Body (absolute message offset 12) changes to `03`; the current encoder generates the other fields as usual.
+For a different configured SA requested on the same active socket, the Response Code byte in the Body (absolute message offset 12) is `02`; Gateway closes that socket after sending the complete Response. Code `03` is reserved for the same SA already active on a different TCP_DATA socket and is not generated by this single-socket implementation.
 
 ## TCP Byte Stream and Message Boundaries
 

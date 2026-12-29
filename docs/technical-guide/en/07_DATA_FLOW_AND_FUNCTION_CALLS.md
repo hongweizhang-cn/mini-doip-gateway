@@ -69,7 +69,7 @@ The first Header parse is needed to determine how many more TCP bytes to read. I
 
 ```mermaid
 flowchart TD
-    A["doip_gateway_process_message(gateway, input, size, output, capacity, output_size)"] --> B["Set *output_size to 0"]
+    A["doip_gateway_process_message(gateway, input, size, output, capacity, output_size, connection_action)"] --> B["Initialize output values"]
     B --> C["Validate pointers"]
     C --> D["doip_message_decode()"]
     D --> E["doip_header_decode() + exact-length check"]
@@ -78,15 +78,20 @@ flowchart TD
     F -- Yes --> G["doip_routing_activation_request_decode()"]
     G --> H{"output capacity >= 17?"}
     H -- No --> Y["BUFFER_TOO_SMALL; state unchanged"]
-    H -- Yes --> I["doip_routing_activation_state_process_request()"]
-    I --> J["response_code"]
-    J --> K["doip_routing_activation_encode_response_message()"]
-    K --> L["Response Body + Response Header"]
-    L --> M["doip_message_encode()"]
-    M --> N["17-byte complete Response / *output_size = 17"]
+    H -- Yes --> I{"Activation Type is 0x00 or 0x01?"}
+    I -- No --> J["Response 0x06; close after Response"]
+    I -- Yes --> K{"Source Address is configured?"}
+    K -- No --> L["Response 0x00; close after Response"]
+    K -- Yes --> M["doip_routing_activation_state_process_request()"]
+    M --> N["0x10 for first/same-SA; 0x02 for different SA"]
+    J --> O["Encode Response"]
+    L --> O
+    N --> O
+    O --> P["doip_routing_activation_encode_response_message()"]
+    P --> Q["17-byte complete Response / *output_size = 17"]
 ```
 
-The decoded fields are held in `doip_routing_activation_request_t activation_request`; state is stored in `gateway->routing_activation`; the response code first resides in local variable `response_code`. Checking capacity before calling the State function prevents an activation side effect when no Response can be written.
+The decoded fields are held in `doip_routing_activation_request_t activation_request`; state is stored in `gateway->routing_activation`; the response code first resides in local variable `response_code`. The Gateway checks output capacity, then validates Type and the exact configured Source Address list before state processing. It returns a `doip_gateway_connection_action_t` for the TCP Server to apply after sending the complete Response.
 
 ## 5. Server Builds and Sends the Response
 
@@ -99,8 +104,10 @@ flowchart TD
     E --> F{"All bytes sent?"}
     F -- No --> G["Accumulate sent_total; handle WSAEWOULDBLOCK / WSAEINTR"]
     G --> D
-    F -- Yes --> H["Continue reading this client's next message"]
-    F -- Error/stop --> I["Finish processing this client"]
+    F -- Yes --> H{"connection_action == CLOSE_AFTER_RESPONSE?"}
+    H -- No --> I["Continue reading this client's next message"]
+    H -- Yes --> J["Close socket and reset Routing Activation state"]
+    F -- Error/stop --> K["Finish processing this client"]
 ```
 
 `output_message` is the Server’s fixed-size array; `output_message_size` is the number of valid Response bytes (17), not the array capacity. The Gateway/Codec has already created the Response bytes; the Server does not rewrite them.
@@ -145,7 +152,7 @@ With the default configuration:
 11. Server `send_all` writes these 17 bytes back over TCP.
 12. Tester exact-reads Header and Body, checks type `0x0006`, length 9, both addresses, and success code `0x10`, then returns success.
 
-If a different address arrives while the state is active, step 9 instead preserves the existing state and returns the configured conflict code. The Gateway can still encode a Response, but the Tester reports the exchange as unsuccessful.
+If a different configured address arrives while the state is active, state processing preserves the registered SA and returns `0x02`; the Gateway marks the socket close-after-response. An SA outside the exact configured list returns `0x00` before state processing. Unsupported Types return `0x06` before repeat handling, even when the SA matches. The current single-socket Gateway does not generate `0x03`.
 
 ## Questions You Should Be Able to Answer
 

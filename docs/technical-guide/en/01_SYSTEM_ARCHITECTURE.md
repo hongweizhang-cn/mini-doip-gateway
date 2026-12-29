@@ -89,7 +89,7 @@ The Server passes a complete encoded message to the Gateway; the Gateway knows n
 | `doip_routing_activation_request_t` | `source_address` and `activation_type`; the Reserved bytes in the 7-byte wire Body have no structure members. |
 | `doip_routing_activation_response_t` | Client logical address, DoIP Entity logical address, and Response Code. |
 | `doip_routing_activation_context_t` | `state` and one `client_logical_address` while active. |
-| `doip_gateway_t` | Routing Activation context, Entity address, and explicitly configured conflict response code. |
+| `doip_gateway_t` | Routing Activation context, Entity address, and a copied exact list of configured client Source Addresses. |
 | `doip_tcp_server_t` | IPv4/port configuration, socket handles, stop/lifecycle fields, Winsock state, last socket error, and Gateway instance. |
 
 ## Data Transfer and Ownership

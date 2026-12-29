@@ -25,7 +25,8 @@ This repository demonstrates only a Routing Activation request/response exchange
 - C99 encoding and decoding of the 8-byte Generic Header, including the project’s version/inverse-version check.
 - Encoding and decoding of complete DoIP messages; the decoder accepts exactly one message.
 - Basic Routing Activation Request and Response body codecs (7 and 9 bytes, respectively).
-- A simplified single-logical-client state policy: accept the first request while inactive; treat a repeat from the same logical address as successful; return a configured conflict code for a different address without replacing the active address.
+- A single-socket state policy: configured client addresses are checked before state processing; a different configured SA on the same active socket returns `0x02`, while a same-SA retry using supported Type `0x00` or `0x01` returns `0x10`.
+- Unsupported Activation Types return `0x06`; unknown SAs return `0x00`. Both responses are sent before closing the current TCP_DATA socket.
 - A Windows Winsock TCP server with one client at a time, nonblocking sockets, partial-I/O loops, and a local 4096-byte payload limit.
 - A Windows Tester Simulator that connects, sends one Routing Activation Request, and validates the response. It reports success only for response code `0x10` and matching logical addresses.
 - CTest-registered protocol-core unit tests and Windows-only Server/Tester network tests.
@@ -34,6 +35,7 @@ This repository demonstrates only a Routing Activation request/response exchange
 
 - UDP Vehicle Identification and Vehicle Announcement processing, or Alive Check.
 - Diagnostic Message handling, a target-ECU interface, or diagnostic forwarding.
+- Additional authentication (`0x04`), confirmation (`0x05` / `0x11`), TLS (`0x07`), capacity rejection (`0x01`), and cross-socket duplicate-SA handling (`0x03`).
 - Concurrent clients, the complete Routing Activation state machine, or the full standardized response-code policy.
 - Full support for OEM extension data.
 - A POSIX/Linux TCP Server or Tester, or official conformance certification.

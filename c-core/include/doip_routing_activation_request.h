@@ -19,6 +19,8 @@
  * higher-level Routing Activation state handling.
  */
 #define DOIP_ROUTING_ACTIVATION_REQUEST_PAYLOAD_SIZE ((size_t)7u)
+#define DOIP_ROUTING_ACTIVATION_TYPE_DEFAULT ((uint8_t)0x00u)
+#define DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY ((uint8_t)0x01u)
 
 typedef struct {
     uint16_t source_address;

@@ -11,6 +11,8 @@
  * This value is already used by the project's Routing Activation tests.
  */
 #define DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_SUCCESS ((uint8_t)0x10u)
+#define DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_SOURCE_ADDRESS_MISMATCH \
+    ((uint8_t)0x02u)
 
 typedef enum {
     DOIP_ROUTING_ACTIVATION_STATE_INACTIVE = 0,
@@ -34,12 +36,12 @@ doip_result_t doip_routing_activation_state_reset(
     doip_routing_activation_context_t *activation_context);
 
 /*
- * Process an already-decoded request. A first request activates the context;
- * a repeated request from the same address is idempotently successful. If a
- * different address requests activation while active, reject it using the
- * caller-supplied conflict_response_code without changing the context.
+ * Process a structurally decoded request whose Activation Type and Source
+ * Address have already passed Gateway policy. A first request activates the
+ * context; a repeated request from the same address is successful. A
+ * different address on this single connection receives Response Code 0x02
+ * without changing the context.
  *
- * The activation type is not validated by this simplified state component.
  * response_code is set to zero on entry when non-NULL, and receives the
  * protocol Response Code only when the function returns DOIP_RESULT_OK.
  * response_code must not overlap activation_context or activation_request.
@@ -47,7 +49,6 @@ doip_result_t doip_routing_activation_state_reset(
 doip_result_t doip_routing_activation_state_process_request(
     doip_routing_activation_context_t *activation_context,
     const doip_routing_activation_request_t *activation_request,
-    uint8_t conflict_response_code,
     uint8_t *response_code);
 
 /*

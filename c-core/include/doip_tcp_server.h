@@ -19,7 +19,6 @@ typedef struct {
     uint16_t configured_port;
     uint16_t bound_port;
     uint16_t doip_entity_logical_address;
-    uint8_t conflict_response_code;
     uintptr_t listen_socket;
     uintptr_t client_socket;
     volatile long stop_requested;
@@ -38,7 +37,8 @@ doip_result_t doip_tcp_server_init(
     const char *bind_address,
     uint16_t port,
     uint16_t doip_entity_logical_address,
-    uint8_t conflict_response_code);
+    const uint16_t *configured_client_logical_addresses,
+    size_t configured_client_logical_address_count);
 
 /*
  * Create, bind, and listen on the configured IPv4 endpoint. On success,

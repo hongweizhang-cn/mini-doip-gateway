@@ -22,7 +22,10 @@ Map malformed inputs to the detecting layer, return value, state side effect, an
 | Insufficient output capacity | Message Codec or Gateway’s fixed 17-byte check | `BUFFER_TOO_SMALL` | Gateway checks before State and does not activate | Capacity tests in Message/Routing Activation/Gateway, especially `test_capacity_check_precedes_state_change`. |
 | Missing output-size pointer | Gateway/RA requires `output_size` | `INVALID_ARGUMENT`; if non-null it is cleared first | Gateway does not process state | Corresponding Gateway/RA argument tests. |
 | Invalid state enum | State Process/Get permits only INACTIVE or ACTIVE | `INVALID_ARGUMENT` | Context unchanged; Response Code cleared | `test_invalid_context_state_is_rejected`. |
-| Different logical address requests activation | State is ACTIVE and address differs | State API returns `OK` with configured conflict code; a Response can still be generated | Existing active address remains unchanged | State `test_different_client_rejected_without_overwrite`; Gateway repeat/conflict tests. |
+| Different configured SA requests activation on the same socket | State is ACTIVE and address differs | Response Code `0x02`; close after sending | Existing active address remains unchanged until socket cleanup | State, Gateway, and TCP Server repeat/conflict tests. |
+| Unknown Source Address | Request SA is not in the Gateway's exact configured address list | Response Code `0x00`; close after sending | No activation on an inactive context | Gateway and TCP Server unknown-SA tests. |
+| Unsupported Activation Type | Type is not `0x00` or `0x01` | Response Code `0x06`; close after sending | Gateway state is unchanged before socket cleanup | Gateway and TCP Server tests, including a request after activation. |
+| Deferred response codes | Current Gateway has no authentication, confirmation, or TLS branch | `0x04`, `0x05`, `0x07`, and `0x11` are not generated | No pending authentication/confirmation state is created | Scope is documented in README and the Phase 1.1 design report. |
 | Unknown Response Code | Response Codec does not enumerate codes; Tester accepts only `0x10` | Body decode succeeds; Tester returns `UNSUPPORTED` for non-`0x10` | No Server state decision is involved | Response Codec `test_decode_unknown_response_code`; Tester tests a valid rejection. |
 
 ## TCP / Winsock Boundary Matrix

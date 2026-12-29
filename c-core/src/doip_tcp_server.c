@@ -190,6 +190,8 @@ static int process_client_messages(
         doip_header_t decoded_header;
         size_t complete_message_size;
         size_t output_message_size = 0u;
+        doip_gateway_connection_action_t connection_action =
+            DOIP_GATEWAY_CONNECTION_KEEP_OPEN;
         doip_result_t result;
         doip_tcp_read_result_t read_result;
         int send_result;
@@ -244,7 +246,8 @@ static int process_client_messages(
             complete_message_size,
             output_message,
             sizeof(output_message),
-            &output_message_size);
+            &output_message_size,
+            &connection_action);
         if (result != DOIP_RESULT_OK) {
             printf("Gateway rejected complete client message (result %d).\n",
                 (int)result);
@@ -256,6 +259,10 @@ static int process_client_messages(
         if (send_result <= 0) {
             return send_result;
         }
+        if (connection_action ==
+            DOIP_GATEWAY_CONNECTION_CLOSE_AFTER_RESPONSE) {
+            return 0;
+        }
     }
 
     return 1;
@@ -266,12 +273,17 @@ doip_result_t doip_tcp_server_init(
     const char *bind_address,
     uint16_t port,
     uint16_t doip_entity_logical_address,
-    uint8_t conflict_response_code)
+    const uint16_t *configured_client_logical_addresses,
+    size_t configured_client_logical_address_count)
 {
     size_t address_length;
     doip_result_t result;
 
-    if ((server == NULL) || (bind_address == NULL)) {
+    if ((server == NULL) || (bind_address == NULL) ||
+        (configured_client_logical_addresses == NULL) ||
+        (configured_client_logical_address_count == 0u) ||
+        (configured_client_logical_address_count >
+            DOIP_GATEWAY_MAX_CONFIGURED_CLIENT_ADDRESSES)) {
         return DOIP_RESULT_INVALID_ARGUMENT;
     }
 
@@ -285,14 +297,14 @@ doip_result_t doip_tcp_server_init(
     memcpy(server->bind_address, bind_address, address_length + 1u);
     server->configured_port = port;
     server->doip_entity_logical_address = doip_entity_logical_address;
-    server->conflict_response_code = conflict_response_code;
     server->listen_socket = (uintptr_t)INVALID_SOCKET;
     server->client_socket = (uintptr_t)INVALID_SOCKET;
 
     result = doip_gateway_init(
         &server->gateway,
         doip_entity_logical_address,
-        conflict_response_code);
+        configured_client_logical_addresses,
+        configured_client_logical_address_count);
     return result;
 }
 

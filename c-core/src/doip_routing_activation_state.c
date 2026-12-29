@@ -16,7 +16,6 @@ doip_result_t doip_routing_activation_state_reset(
 doip_result_t doip_routing_activation_state_process_request(
     doip_routing_activation_context_t *activation_context,
     const doip_routing_activation_request_t *activation_request,
-    uint8_t conflict_response_code,
     uint8_t *response_code)
 {
     if (response_code != NULL) {
@@ -48,7 +47,8 @@ doip_result_t doip_routing_activation_state_process_request(
         return DOIP_RESULT_OK;
     }
 
-    *response_code = conflict_response_code;
+    *response_code =
+        DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_SOURCE_ADDRESS_MISMATCH;
     return DOIP_RESULT_OK;
 }
 

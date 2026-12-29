@@ -64,3 +64,6 @@ CTestTestfile.cmake
 Testing/
 compile_commands.json
 CMakeUserPresets.json
+
+# ISO standards - local reference only
+/docs/standards/*.pdf

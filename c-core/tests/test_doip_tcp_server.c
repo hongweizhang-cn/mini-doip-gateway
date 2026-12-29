@@ -22,6 +22,11 @@
 #define TEST_RESPONSE_SIZE \
     (DOIP_GENERIC_HEADER_SIZE + DOIP_ROUTING_ACTIVATION_RESPONSE_PAYLOAD_SIZE)
 
+static const uint16_t configured_client_logical_addresses[] = {
+    0x0E00u,
+    0x0E01u
+};
+
 typedef struct {
     doip_tcp_server_t *server;
     doip_result_t result;
@@ -40,8 +45,27 @@ static int check_result(
     return 0;
 }
 
+static int build_request_message_with_type(
+    uint16_t client_address,
+    uint8_t activation_type,
+    uint8_t *message,
+    size_t message_capacity);
+
 static int build_request_message(
     uint16_t client_address,
+    uint8_t *message,
+    size_t message_capacity)
+{
+    return build_request_message_with_type(
+        client_address,
+        DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+        message,
+        message_capacity);
+}
+
+static int build_request_message_with_type(
+    uint16_t client_address,
+    uint8_t activation_type,
     uint8_t *message,
     size_t message_capacity)
 {
@@ -51,7 +75,7 @@ static int build_request_message(
     doip_result_t result;
 
     request.source_address = client_address;
-    request.activation_type = 0x01u;
+    request.activation_type = activation_type;
     result = doip_routing_activation_request_encode(
         &request, request_body, sizeof(request_body));
     if (result != DOIP_RESULT_OK) {
@@ -227,10 +251,11 @@ static int expect_connection_closed_after_header(
     }
 }
 
-static int check_response(
+static int check_response_code(
     const uint8_t *response_message,
     size_t response_message_size,
-    uint16_t expected_client_address)
+    uint16_t expected_client_address,
+    uint8_t expected_response_code)
 {
     doip_message_view_t decoded_message;
     doip_routing_activation_response_t response_body;
@@ -263,11 +288,20 @@ static int check_response(
     }
     if ((response_body.client_logical_address != expected_client_address) ||
         (response_body.doip_entity_logical_address != 0x1000u) ||
-        (response_body.response_code != 0x10u)) {
+        (response_body.response_code != expected_response_code)) {
         printf("FAIL: response Body fields mismatch\n");
         return 1;
     }
     return 0;
+}
+
+static int check_success_response(
+    const uint8_t *response_message,
+    size_t response_message_size,
+    uint16_t expected_client_address)
+{
+    return check_response_code(
+        response_message, response_message_size, expected_client_address, 0x10u);
 }
 
 static int send_fragmented_request(
@@ -295,6 +329,120 @@ static int send_fragmented_request(
         DOIP_ROUTING_ACTIVATION_REQUEST_PAYLOAD_SIZE - 2u);
 }
 
+static int send_activation_and_check(
+    SOCKET client_socket,
+    uint16_t source_address,
+    uint8_t activation_type,
+    uint8_t expected_response_code,
+    const char *test_name)
+{
+    uint8_t request_message[TEST_REQUEST_SIZE];
+    uint8_t response_message[TEST_RESPONSE_SIZE];
+
+    if (build_request_message_with_type(
+            source_address,
+            activation_type,
+            request_message,
+            sizeof(request_message)) != 0 ||
+        send_all(client_socket, request_message, sizeof(request_message)) != 0 ||
+        receive_exact(client_socket, response_message, sizeof(response_message)) != 0) {
+        printf("FAIL: %s: Request/Response exchange failed\n", test_name);
+        return 1;
+    }
+
+    return check_response_code(
+        response_message,
+        sizeof(response_message),
+        source_address,
+        expected_response_code);
+}
+
+static int expect_socket_closed(SOCKET client_socket, const char *test_name)
+{
+    uint8_t unexpected_byte;
+    int receive_result = recv(client_socket, (char *)&unexpected_byte, 1, 0);
+
+    if (receive_result == 0) {
+        return 0;
+    }
+    if ((receive_result == SOCKET_ERROR) &&
+        ((WSAGetLastError() == WSAECONNRESET) ||
+         (WSAGetLastError() == WSAECONNABORTED))) {
+        return 0;
+    }
+
+    printf("FAIL: %s: TCP_DATA socket remained open after denial\n", test_name);
+    return 1;
+}
+
+static int test_routing_activation_socket_actions(uint16_t server_port)
+{
+    SOCKET client_socket;
+    int failures = 0;
+
+    client_socket = connect_to_server(server_port);
+    if (client_socket == INVALID_SOCKET) {
+        printf("FAIL: could not connect for Activation Type policy test\n");
+        return 1;
+    }
+    failures += send_activation_and_check(
+        client_socket, 0x0E00u, DOIP_ROUTING_ACTIVATION_TYPE_DEFAULT,
+        0x10u, "default_activation_type");
+    failures += send_activation_and_check(
+        client_socket, 0x0E00u, DOIP_ROUTING_ACTIVATION_TYPE_DEFAULT,
+        0x10u, "same_type_repeat");
+    failures += send_activation_and_check(
+        client_socket, 0x0E00u, DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+        0x10u, "default_to_regulatory_type");
+    failures += send_activation_and_check(
+        client_socket, 0x0E00u, DOIP_ROUTING_ACTIVATION_TYPE_DEFAULT,
+        0x10u, "regulatory_to_default_type");
+    failures += send_activation_and_check(
+        client_socket, 0x0E00u, 0xE0u, 0x06u,
+        "unsupported_type_after_activation");
+    failures += expect_socket_closed(
+        client_socket, "unsupported_type_after_activation");
+    closesocket(client_socket);
+
+    client_socket = connect_to_server(server_port);
+    if (client_socket == INVALID_SOCKET) {
+        printf("FAIL: could not reconnect after unsupported Activation Type\n");
+        return failures + 1;
+    }
+    failures += send_activation_and_check(
+        client_socket, 0x0E00u, DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+        0x10u, "reactivation_after_unsupported_type_close");
+    failures += send_activation_and_check(
+        client_socket, 0x0E01u, DOIP_ROUTING_ACTIVATION_TYPE_DEFAULT,
+        0x02u, "different_source_address_on_same_socket");
+    failures += expect_socket_closed(
+        client_socket, "different_source_address_on_same_socket");
+    closesocket(client_socket);
+
+    client_socket = connect_to_server(server_port);
+    if (client_socket == INVALID_SOCKET) {
+        printf("FAIL: could not reconnect after same-socket SA mismatch\n");
+        return failures + 1;
+    }
+    failures += send_activation_and_check(
+        client_socket, 0x1234u, DOIP_ROUTING_ACTIVATION_TYPE_DEFAULT,
+        0x00u, "unknown_source_address");
+    failures += expect_socket_closed(client_socket, "unknown_source_address");
+    closesocket(client_socket);
+
+    client_socket = connect_to_server(server_port);
+    if (client_socket == INVALID_SOCKET) {
+        printf("FAIL: could not reconnect after unknown Source Address\n");
+        return failures + 1;
+    }
+    failures += send_activation_and_check(
+        client_socket, 0x0E01u, DOIP_ROUTING_ACTIVATION_TYPE_DEFAULT,
+        0x10u, "activation_after_unknown_source_close");
+    closesocket(client_socket);
+
+    return failures;
+}
+
 static int test_server_lifecycle_and_stream_handling(void)
 {
     const char *name = "server_lifecycle_and_stream_handling";
@@ -313,13 +461,25 @@ static int test_server_lifecycle_and_stream_handling(void)
     int failures = 0;
 
     if (doip_tcp_server_init(
-            NULL, "127.0.0.1", 0u, 0x1000u, 0x03u) !=
+            NULL,
+            "127.0.0.1",
+            0u,
+            0x1000u,
+            configured_client_logical_addresses,
+            sizeof(configured_client_logical_addresses) /
+                sizeof(configured_client_logical_addresses[0])) !=
         DOIP_RESULT_INVALID_ARGUMENT) {
         printf("FAIL: null_server initialization was not rejected\n");
         return 1;
     }
     if (doip_tcp_server_init(
-            &server, "not-an-ip", 0u, 0x1000u, 0x03u) != DOIP_RESULT_OK) {
+            &server,
+            "not-an-ip",
+            0u,
+            0x1000u,
+            configured_client_logical_addresses,
+            sizeof(configured_client_logical_addresses) /
+                sizeof(configured_client_logical_addresses[0])) != DOIP_RESULT_OK) {
         printf("FAIL: server config initialization failed\n");
         return 1;
     }
@@ -333,7 +493,13 @@ static int test_server_lifecycle_and_stream_handling(void)
         return 1;
     }
     if (doip_tcp_server_init(
-            &server, "127.0.0.1", 0u, 0x1000u, 0x03u) != DOIP_RESULT_OK) {
+            &server,
+            "127.0.0.1",
+            0u,
+            0x1000u,
+            configured_client_logical_addresses,
+            sizeof(configured_client_logical_addresses) /
+                sizeof(configured_client_logical_addresses[0])) != DOIP_RESULT_OK) {
         printf("FAIL: valid server config initialization failed\n");
         return 1;
     }
@@ -396,10 +562,11 @@ static int test_server_lifecycle_and_stream_handling(void)
         }
         goto stop_server;
     }
-    failures += check_response(
+    failures += check_success_response(
         response_message, sizeof(response_message), 0x0E00u);
     closesocket(client_socket);
     client_socket = INVALID_SOCKET;
+    failures += test_routing_activation_socket_actions(server.bound_port);
 
     client_socket = connect_to_server(server.bound_port);
     if (client_socket == INVALID_SOCKET) {
@@ -492,7 +659,7 @@ static int test_server_lifecycle_and_stream_handling(void)
         closesocket(client_socket);
         goto stop_server;
     }
-    failures += check_response(
+    failures += check_success_response(
         response_message, sizeof(response_message), 0x0E00u);
     closesocket(client_socket);
     client_socket = INVALID_SOCKET;
@@ -536,7 +703,13 @@ static int test_stop_while_waiting_for_connection(void)
     int failures = 0;
 
     result = doip_tcp_server_init(
-        &server, "127.0.0.1", 0u, 0x1000u, 0x03u);
+        &server,
+        "127.0.0.1",
+        0u,
+        0x1000u,
+        configured_client_logical_addresses,
+        sizeof(configured_client_logical_addresses) /
+            sizeof(configured_client_logical_addresses[0]));
     if (check_result(name, DOIP_RESULT_OK, result) != 0) {
         return 1;
     }

@@ -14,6 +14,21 @@
 #define TEST_RESPONSE_SIZE \
     (DOIP_GENERIC_HEADER_SIZE + DOIP_ROUTING_ACTIVATION_RESPONSE_PAYLOAD_SIZE)
 
+static const uint16_t configured_client_logical_addresses[] = {
+    0x0E00u,
+    0x0E01u
+};
+
+static doip_result_t initialize_gateway(doip_gateway_t *gateway)
+{
+    return doip_gateway_init(
+        gateway,
+        0x1000u,
+        configured_client_logical_addresses,
+        sizeof(configured_client_logical_addresses) /
+            sizeof(configured_client_logical_addresses[0]));
+}
+
 static const char *result_name(doip_result_t result)
 {
     switch (result) {
@@ -69,12 +84,33 @@ static int check_bytes(
     return 0;
 }
 
+static int build_request_with_activation_type(
+    uint16_t client_address,
+    uint8_t activation_type,
+    uint16_t payload_type,
+    uint8_t message[TEST_REQUEST_SIZE]);
+
 static int build_request(
     uint16_t client_address,
     uint16_t payload_type,
     uint8_t message[TEST_REQUEST_SIZE])
 {
-    const doip_routing_activation_request_t request = {client_address, 0x01u};
+    return build_request_with_activation_type(
+        client_address,
+        DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+        payload_type,
+        message);
+}
+
+static int build_request_with_activation_type(
+    uint16_t client_address,
+    uint8_t activation_type,
+    uint16_t payload_type,
+    uint8_t message[TEST_REQUEST_SIZE])
+{
+    const doip_routing_activation_request_t request = {
+        client_address, activation_type
+    };
     doip_header_t header;
     uint8_t body[DOIP_ROUTING_ACTIVATION_REQUEST_PAYLOAD_SIZE];
     doip_result_t result;
@@ -153,6 +189,76 @@ static int check_response(
     return 0;
 }
 
+static int expect_routing_activation(
+    const char *name,
+    doip_gateway_t *gateway,
+    uint16_t source_address,
+    uint8_t activation_type,
+    uint8_t expected_response_code,
+    doip_gateway_connection_action_t expected_action,
+    doip_routing_activation_state_t expected_state,
+    uint16_t expected_active_address)
+{
+    uint8_t request[TEST_REQUEST_SIZE];
+    uint8_t output[TEST_RESPONSE_SIZE];
+    doip_gateway_connection_action_t connection_action;
+    size_t output_size = 0u;
+    doip_result_t result;
+
+    if (build_request_with_activation_type(
+            source_address,
+            activation_type,
+            DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST,
+            request) != 0) {
+        printf("FAIL: %s: request creation failed\n", name);
+        return 1;
+    }
+
+    result = doip_gateway_process_message(
+        gateway,
+        request,
+        sizeof(request),
+        output,
+        sizeof(output),
+        &output_size,
+        &connection_action);
+    if (check_result(name, DOIP_RESULT_OK, result) != 0 ||
+        check_response(
+            name,
+            output,
+            output_size,
+            source_address,
+            gateway->doip_entity_logical_address,
+            expected_response_code) != 0 ||
+        (connection_action != expected_action)) {
+        printf("FAIL: %s: Response Code or connection action mismatch\n", name);
+        return 1;
+    }
+
+    return check_gateway_state(
+        name, gateway, expected_state, expected_active_address);
+}
+
+static doip_result_t process_gateway_message(
+    doip_gateway_t *gateway,
+    const uint8_t *input,
+    size_t input_size,
+    uint8_t *output,
+    size_t output_capacity,
+    size_t *output_size)
+{
+    doip_gateway_connection_action_t connection_action;
+
+    return doip_gateway_process_message(
+        gateway,
+        input,
+        input_size,
+        output,
+        output_capacity,
+        output_size,
+        &connection_action);
+}
+
 static int test_init_and_first_activation(void)
 {
     const char *name = "init_and_first_activation";
@@ -160,9 +266,10 @@ static int test_init_and_first_activation(void)
     uint8_t request[TEST_REQUEST_SIZE];
     uint8_t output[TEST_RESPONSE_SIZE];
     size_t output_size = 0u;
+    doip_gateway_connection_action_t connection_action;
     doip_result_t result;
 
-    result = doip_gateway_init(&gateway, 0x1000u, 0x03u);
+    result = initialize_gateway(&gateway);
     if (check_result(name, DOIP_RESULT_OK, result) != 0) {
         return 1;
     }
@@ -175,14 +282,189 @@ static int test_init_and_first_activation(void)
     }
 
     result = doip_gateway_process_message(
-        &gateway, request, sizeof(request), output, sizeof(output), &output_size);
+        &gateway, request, sizeof(request), output, sizeof(output),
+        &output_size, &connection_action);
     if (check_result(name, DOIP_RESULT_OK, result) != 0) {
         return 1;
     }
-    if (check_response(name, output, output_size, 0x0E00u, 0x1000u, 0x10u) != 0) {
+    if (check_response(name, output, output_size, 0x0E00u, 0x1000u, 0x10u) != 0 ||
+        connection_action != DOIP_GATEWAY_CONNECTION_KEEP_OPEN) {
         return 1;
     }
     return check_gateway_state(name, &gateway, DOIP_ROUTING_ACTIVATION_STATE_ACTIVE, 0x0E00u);
+}
+
+static int test_activation_type_policy(void)
+{
+    const char *name = "activation_type_policy";
+    doip_gateway_t gateway;
+    int failures = 0;
+
+    if (initialize_gateway(&gateway) != DOIP_RESULT_OK) {
+        printf("FAIL: %s: Gateway initialization failed\n", name);
+        return 1;
+    }
+
+    failures += expect_routing_activation(
+        "default_activation_type_accepted",
+        &gateway,
+        0x0E00u,
+        DOIP_ROUTING_ACTIVATION_TYPE_DEFAULT,
+        0x10u,
+        DOIP_GATEWAY_CONNECTION_KEEP_OPEN,
+        DOIP_ROUTING_ACTIVATION_STATE_ACTIVE,
+        0x0E00u);
+
+    if (doip_gateway_reset_routing_activation(&gateway) != DOIP_RESULT_OK) {
+        printf("FAIL: %s: state reset failed\n", name);
+        return failures + 1;
+    }
+    failures += expect_routing_activation(
+        "regulatory_activation_type_accepted",
+        &gateway,
+        0x0E00u,
+        DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+        0x10u,
+        DOIP_GATEWAY_CONNECTION_KEEP_OPEN,
+        DOIP_ROUTING_ACTIVATION_STATE_ACTIVE,
+        0x0E00u);
+
+    if (doip_gateway_reset_routing_activation(&gateway) != DOIP_RESULT_OK) {
+        printf("FAIL: %s: state reset failed\n", name);
+        return failures + 1;
+    }
+    failures += expect_routing_activation(
+        "reserved_activation_type_rejected",
+        &gateway,
+        0x0E00u,
+        0x02u,
+        DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_UNSUPPORTED_TYPE,
+        DOIP_GATEWAY_CONNECTION_CLOSE_AFTER_RESPONSE,
+        DOIP_ROUTING_ACTIVATION_STATE_INACTIVE,
+        0u);
+    failures += expect_routing_activation(
+        "reserved_activation_type_0x04_rejected",
+        &gateway,
+        0x0E00u,
+        0x04u,
+        DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_UNSUPPORTED_TYPE,
+        DOIP_GATEWAY_CONNECTION_CLOSE_AFTER_RESPONSE,
+        DOIP_ROUTING_ACTIVATION_STATE_INACTIVE,
+        0u);
+
+    failures += expect_routing_activation(
+        "unsupported_vm_activation_type_rejected",
+        &gateway,
+        0x0E00u,
+        0xE0u,
+        DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_UNSUPPORTED_TYPE,
+        DOIP_GATEWAY_CONNECTION_CLOSE_AFTER_RESPONSE,
+        DOIP_ROUTING_ACTIVATION_STATE_INACTIVE,
+        0u);
+    return failures;
+}
+
+static int test_configured_source_address_validation(void)
+{
+    const char *name = "configured_source_address_validation";
+    const uint16_t zero_source[] = {0u};
+    const uint16_t entity_conflict[] = {0x1000u};
+    const uint16_t duplicate_sources[] = {0x0E00u, 0x0E00u};
+    doip_gateway_t gateway;
+
+    if (check_result(
+            "zero_configured_source",
+            DOIP_RESULT_INVALID_ARGUMENT,
+            doip_gateway_init(
+                &gateway, 0x1000u, zero_source, 1u)) != 0 ||
+        check_result(
+            "entity_source_conflict",
+            DOIP_RESULT_INVALID_ARGUMENT,
+            doip_gateway_init(
+                &gateway, 0x1000u, entity_conflict, 1u)) != 0 ||
+        check_result(
+            "duplicate_configured_sources",
+            DOIP_RESULT_INVALID_ARGUMENT,
+            doip_gateway_init(
+                &gateway, 0x1000u, duplicate_sources, 2u)) != 0) {
+        return 1;
+    }
+
+    if (initialize_gateway(&gateway) != DOIP_RESULT_OK) {
+        printf("FAIL: %s: valid explicit source list was rejected\n", name);
+        return 1;
+    }
+    return 0;
+}
+
+static int test_repeated_activation_type_changes(void)
+{
+    const char *name = "repeated_activation_type_changes";
+    doip_gateway_t gateway;
+    int failures = 0;
+
+    if (initialize_gateway(&gateway) != DOIP_RESULT_OK) {
+        printf("FAIL: %s: Gateway initialization failed\n", name);
+        return 1;
+    }
+
+    failures += expect_routing_activation(
+        "same_type_repeat",
+        &gateway,
+        0x0E00u,
+        DOIP_ROUTING_ACTIVATION_TYPE_DEFAULT,
+        0x10u,
+        DOIP_GATEWAY_CONNECTION_KEEP_OPEN,
+        DOIP_ROUTING_ACTIVATION_STATE_ACTIVE,
+        0x0E00u);
+    failures += expect_routing_activation(
+        "default_to_regulatory_type",
+        &gateway,
+        0x0E00u,
+        DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY,
+        0x10u,
+        DOIP_GATEWAY_CONNECTION_KEEP_OPEN,
+        DOIP_ROUTING_ACTIVATION_STATE_ACTIVE,
+        0x0E00u);
+    failures += expect_routing_activation(
+        "regulatory_to_default_type",
+        &gateway,
+        0x0E00u,
+        DOIP_ROUTING_ACTIVATION_TYPE_DEFAULT,
+        0x10u,
+        DOIP_GATEWAY_CONNECTION_KEEP_OPEN,
+        DOIP_ROUTING_ACTIVATION_STATE_ACTIVE,
+        0x0E00u);
+    failures += expect_routing_activation(
+        "unsupported_type_after_activation",
+        &gateway,
+        0x0E00u,
+        0xE0u,
+        DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_UNSUPPORTED_TYPE,
+        DOIP_GATEWAY_CONNECTION_CLOSE_AFTER_RESPONSE,
+        DOIP_ROUTING_ACTIVATION_STATE_ACTIVE,
+        0x0E00u);
+    return failures;
+}
+
+static int test_unknown_source_address_is_rejected(void)
+{
+    const char *name = "unknown_source_address_is_rejected";
+    doip_gateway_t gateway;
+
+    if (initialize_gateway(&gateway) != DOIP_RESULT_OK) {
+        printf("FAIL: %s: Gateway initialization failed\n", name);
+        return 1;
+    }
+    return expect_routing_activation(
+        name,
+        &gateway,
+        0x1234u,
+        DOIP_ROUTING_ACTIVATION_TYPE_DEFAULT,
+        DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_UNKNOWN_SOURCE_ADDRESS,
+        DOIP_GATEWAY_CONNECTION_CLOSE_AFTER_RESPONSE,
+        DOIP_ROUTING_ACTIVATION_STATE_INACTIVE,
+        0u);
 }
 
 static int test_repeat_and_conflicting_client(void)
@@ -192,38 +474,43 @@ static int test_repeat_and_conflicting_client(void)
     uint8_t request[TEST_REQUEST_SIZE];
     uint8_t output[TEST_RESPONSE_SIZE];
     size_t output_size;
+    doip_gateway_connection_action_t connection_action;
     doip_result_t result;
 
-    if (doip_gateway_init(&gateway, 0x1000u, 0x03u) != DOIP_RESULT_OK ||
-        build_request(0x1234u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
+    if (initialize_gateway(&gateway) != DOIP_RESULT_OK ||
+        build_request(0x0E00u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
         printf("FAIL: %s: setup failed\n", name);
         return 1;
     }
 
     result = doip_gateway_process_message(
-        &gateway, request, sizeof(request), output, sizeof(output), &output_size);
+        &gateway, request, sizeof(request), output, sizeof(output),
+        &output_size, &connection_action);
     if (check_result(name, DOIP_RESULT_OK, result) != 0) {
         return 1;
     }
     result = doip_gateway_process_message(
-        &gateway, request, sizeof(request), output, sizeof(output), &output_size);
+        &gateway, request, sizeof(request), output, sizeof(output),
+        &output_size, &connection_action);
     if (check_result(name, DOIP_RESULT_OK, result) != 0 ||
-        check_response(name, output, output_size, 0x1234u, 0x1000u, 0x10u) != 0) {
+        check_response(name, output, output_size, 0x0E00u, 0x1000u, 0x10u) != 0) {
         return 1;
     }
 
-    if (build_request(0xABCDu, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
+    if (build_request(0x0E01u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
         printf("FAIL: %s: conflicting request creation failed\n", name);
         return 1;
     }
     result = doip_gateway_process_message(
-        &gateway, request, sizeof(request), output, sizeof(output), &output_size);
+        &gateway, request, sizeof(request), output, sizeof(output),
+        &output_size, &connection_action);
     if (check_result(name, DOIP_RESULT_OK, result) != 0 ||
-        check_response(name, output, output_size, 0xABCDu, 0x1000u, 0x03u) != 0) {
+        check_response(name, output, output_size, 0x0E01u, 0x1000u, 0x02u) != 0 ||
+        connection_action != DOIP_GATEWAY_CONNECTION_CLOSE_AFTER_RESPONSE) {
         return 1;
     }
 
-    return check_gateway_state(name, &gateway, DOIP_ROUTING_ACTIVATION_STATE_ACTIVE, 0x1234u);
+    return check_gateway_state(name, &gateway, DOIP_ROUTING_ACTIVATION_STATE_ACTIVE, 0x0E00u);
 }
 
 static int expect_failure(
@@ -247,7 +534,7 @@ static int expect_failure(
         expected_output[i] = 0xA5u;
     }
 
-    result = doip_gateway_process_message(
+    result = process_gateway_message(
         gateway, input, input_size, output, output_capacity, &output_size);
     if (check_result(name, expected_result, result) != 0) {
         return 1;
@@ -269,8 +556,8 @@ static int test_invalid_messages_leave_state_and_output_unchanged(void)
     uint8_t request[TEST_REQUEST_SIZE + 1u];
     uint8_t output[TEST_RESPONSE_SIZE];
 
-    if (doip_gateway_init(&gateway, 0x1000u, 0x03u) != DOIP_RESULT_OK ||
-        build_request(0x1234u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
+    if (initialize_gateway(&gateway) != DOIP_RESULT_OK ||
+        build_request(0x0E00u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
         printf("FAIL: %s: setup failed\n", name);
         return 1;
     }
@@ -293,7 +580,7 @@ static int test_invalid_messages_leave_state_and_output_unchanged(void)
         return 1;
     }
 
-    if (build_request(0x1234u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
+    if (build_request(0x0E00u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
         printf("FAIL: %s: request rebuild failed\n", name);
         return 1;
     }
@@ -304,7 +591,7 @@ static int test_invalid_messages_leave_state_and_output_unchanged(void)
         return 1;
     }
 
-    if (build_request(0x1234u, 0x8001u, request) != 0) {
+    if (build_request(0x0E00u, 0x8001u, request) != 0) {
         printf("FAIL: %s: unsupported type request build failed\n", name);
         return 1;
     }
@@ -314,7 +601,7 @@ static int test_invalid_messages_leave_state_and_output_unchanged(void)
         return 1;
     }
 
-    if (build_request(0x1234u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
+    if (build_request(0x0E00u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
         printf("FAIL: %s: request rebuild failed\n", name);
         return 1;
     }
@@ -331,8 +618,8 @@ static int test_capacity_check_precedes_state_change(void)
     uint8_t request[TEST_REQUEST_SIZE];
     uint8_t output[TEST_RESPONSE_SIZE - 1u];
 
-    if (doip_gateway_init(&gateway, 0x1000u, 0x03u) != DOIP_RESULT_OK ||
-        build_request(0x1234u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
+    if (initialize_gateway(&gateway) != DOIP_RESULT_OK ||
+        build_request(0x0E00u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
         printf("FAIL: %s: setup failed\n", name);
         return 1;
     }
@@ -356,8 +643,8 @@ static int test_null_arguments_and_empty_input(void)
     size_t output_size = 99u;
     doip_result_t result;
 
-    if (doip_gateway_init(&gateway, 0x1000u, 0x03u) != DOIP_RESULT_OK ||
-        build_request(0x1234u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
+    if (initialize_gateway(&gateway) != DOIP_RESULT_OK ||
+        build_request(0x0E00u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
         printf("FAIL: %s: setup failed\n", name);
         return 1;
     }
@@ -367,8 +654,12 @@ static int test_null_arguments_and_empty_input(void)
         return 1;
     }
 
-    result = doip_gateway_process_message(
-        NULL, request, sizeof(request), output, sizeof(output), &output_size);
+    {
+        doip_gateway_connection_action_t connection_action;
+        result = doip_gateway_process_message(
+            NULL, request, sizeof(request), output, sizeof(output),
+            &output_size, &connection_action);
+    }
     if (check_result("null_gateway", DOIP_RESULT_INVALID_ARGUMENT, result) != 0 ||
         output_size != 0u ||
         check_bytes("null_gateway", output, unchanged, sizeof(output)) != 0) {
@@ -377,8 +668,12 @@ static int test_null_arguments_and_empty_input(void)
     }
 
     output_size = 99u;
-    result = doip_gateway_process_message(
-        &gateway, NULL, sizeof(request), output, sizeof(output), &output_size);
+    {
+        doip_gateway_connection_action_t connection_action;
+        result = doip_gateway_process_message(
+            &gateway, NULL, sizeof(request), output, sizeof(output),
+            &output_size, &connection_action);
+    }
     if (check_result("null_input", DOIP_RESULT_INVALID_ARGUMENT, result) != 0 ||
         output_size != 0u ||
         check_bytes("null_input", output, unchanged, sizeof(output)) != 0) {
@@ -387,16 +682,24 @@ static int test_null_arguments_and_empty_input(void)
     }
 
     output_size = 99u;
-    result = doip_gateway_process_message(
-        &gateway, request, sizeof(request), NULL, sizeof(output), &output_size);
+    {
+        doip_gateway_connection_action_t connection_action;
+        result = doip_gateway_process_message(
+            &gateway, request, sizeof(request), NULL, sizeof(output),
+            &output_size, &connection_action);
+    }
     if (check_result("null_output", DOIP_RESULT_INVALID_ARGUMENT, result) != 0 ||
         output_size != 0u) {
         printf("FAIL: null_output: result or output size incorrect\n");
         return 1;
     }
 
-    result = doip_gateway_process_message(
-        &gateway, request, sizeof(request), output, sizeof(output), NULL);
+    {
+        doip_gateway_connection_action_t connection_action;
+        result = doip_gateway_process_message(
+            &gateway, request, sizeof(request), output, sizeof(output),
+            NULL, &connection_action);
+    }
     if (check_result("null_output_size", DOIP_RESULT_INVALID_ARGUMENT, result) != 0 ||
         check_bytes("null_output_size", output, unchanged, sizeof(output)) != 0) {
         return 1;
@@ -413,12 +716,12 @@ static int test_reset_allows_new_activation(void)
     size_t output_size;
     doip_result_t result;
 
-    if (doip_gateway_init(&gateway, 0x1000u, 0x03u) != DOIP_RESULT_OK ||
-        build_request(0x1111u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
+    if (initialize_gateway(&gateway) != DOIP_RESULT_OK ||
+        build_request(0x0E00u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
         printf("FAIL: %s: setup failed\n", name);
         return 1;
     }
-    result = doip_gateway_process_message(
+    result = process_gateway_message(
         &gateway, request, sizeof(request), output, sizeof(output), &output_size);
     if (check_result(name, DOIP_RESULT_OK, result) != 0) {
         return 1;
@@ -432,18 +735,18 @@ static int test_reset_allows_new_activation(void)
         return 1;
     }
 
-    if (build_request(0x2222u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
+    if (build_request(0x0E01u, DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST, request) != 0) {
         printf("FAIL: %s: second request build failed\n", name);
         return 1;
     }
-    result = doip_gateway_process_message(
+    result = process_gateway_message(
         &gateway, request, sizeof(request), output, sizeof(output), &output_size);
     if (check_result(name, DOIP_RESULT_OK, result) != 0 ||
-        check_response(name, output, output_size, 0x2222u, 0x1000u, 0x10u) != 0) {
+        check_response(name, output, output_size, 0x0E01u, 0x1000u, 0x10u) != 0) {
         return 1;
     }
 
-    return check_gateway_state(name, &gateway, DOIP_ROUTING_ACTIVATION_STATE_ACTIVE, 0x2222u);
+    return check_gateway_state(name, &gateway, DOIP_ROUTING_ACTIVATION_STATE_ACTIVE, 0x0E01u);
 }
 
 static int test_input_output_buffer_alias(void)
@@ -454,16 +757,16 @@ static int test_input_output_buffer_alias(void)
     size_t output_size = 0u;
     doip_result_t result;
 
-    if (doip_gateway_init(&gateway, 0x1000u, 0x03u) != DOIP_RESULT_OK ||
+    if (initialize_gateway(&gateway) != DOIP_RESULT_OK ||
         build_request(
-            0x3456u,
+            0x0E00u,
             DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST,
             message_buffer) != 0) {
         printf("FAIL: %s: setup failed\n", name);
         return 1;
     }
 
-    result = doip_gateway_process_message(
+    result = process_gateway_message(
         &gateway,
         message_buffer,
         TEST_REQUEST_SIZE,
@@ -473,18 +776,22 @@ static int test_input_output_buffer_alias(void)
     if (check_result(name, DOIP_RESULT_OK, result) != 0) {
         return 1;
     }
-    if (check_response(name, message_buffer, output_size, 0x3456u, 0x1000u, 0x10u) != 0) {
+    if (check_response(name, message_buffer, output_size, 0x0E00u, 0x1000u, 0x10u) != 0) {
         return 1;
     }
 
     return check_gateway_state(
-        name, &gateway, DOIP_ROUTING_ACTIVATION_STATE_ACTIVE, 0x3456u);
+        name, &gateway, DOIP_ROUTING_ACTIVATION_STATE_ACTIVE, 0x0E00u);
 }
 
 int main(void)
 {
     int failures = 0;
 
+    failures += test_configured_source_address_validation();
+    failures += test_activation_type_policy();
+    failures += test_repeated_activation_type_changes();
+    failures += test_unknown_source_address_is_rejected();
     failures += test_init_and_first_activation();
     failures += test_repeat_and_conflicting_client();
     failures += test_invalid_messages_leave_state_and_output_unchanged();

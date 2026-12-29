@@ -109,7 +109,7 @@ static int test_first_activation(void)
     }
 
     result = doip_routing_activation_state_process_request(
-        &context, &request, 0x00u, &response_code);
+        &context, &request, &response_code);
     if (check_result(name, DOIP_RESULT_OK, result) != 0) {
         return 1;
     }
@@ -126,21 +126,25 @@ static int test_same_client_reactivation_is_idempotent(void)
 {
     const char *name = "same_client_reactivation_is_idempotent";
     doip_routing_activation_context_t context;
-    const doip_routing_activation_request_t first = {0x1234u, 0x01u};
-    const doip_routing_activation_request_t repeated = {0x1234u, 0x06u};
+    const doip_routing_activation_request_t first = {
+        0x1234u, DOIP_ROUTING_ACTIVATION_TYPE_DEFAULT
+    };
+    const doip_routing_activation_request_t repeated = {
+        0x1234u, DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY
+    };
     uint8_t response_code = 0u;
     doip_result_t result;
 
     if (doip_routing_activation_state_reset(&context) != DOIP_RESULT_OK ||
         doip_routing_activation_state_process_request(
-            &context, &first, 0x00u, &response_code) != DOIP_RESULT_OK) {
+            &context, &first, &response_code) != DOIP_RESULT_OK) {
         printf("FAIL: %s: setup failed\n", name);
         return 1;
     }
 
     response_code = 0u;
     result = doip_routing_activation_state_process_request(
-        &context, &repeated, 0x00u, &response_code);
+        &context, &repeated, &response_code);
     if (check_result(name, DOIP_RESULT_OK, result) != 0) {
         return 1;
     }
@@ -158,25 +162,25 @@ static int test_different_client_rejected_without_overwrite(void)
     doip_routing_activation_context_t context;
     const doip_routing_activation_request_t active_client = {0x1234u, 0x01u};
     const doip_routing_activation_request_t other_client = {0xABCDu, 0x01u};
-    const uint8_t conflict_response_code = 0x03u;
     uint8_t response_code = 0u;
     doip_result_t result;
 
     if (doip_routing_activation_state_reset(&context) != DOIP_RESULT_OK ||
         doip_routing_activation_state_process_request(
-            &context, &active_client, conflict_response_code, &response_code) != DOIP_RESULT_OK) {
+            &context, &active_client, &response_code) != DOIP_RESULT_OK) {
         printf("FAIL: %s: setup failed\n", name);
         return 1;
     }
 
     response_code = 0u;
     result = doip_routing_activation_state_process_request(
-        &context, &other_client, conflict_response_code, &response_code);
+        &context, &other_client, &response_code);
     if (check_result(name, DOIP_RESULT_OK, result) != 0) {
         return 1;
     }
-    if (response_code != conflict_response_code) {
-        printf("FAIL: %s: caller policy Response Code not preserved\n", name);
+    if (response_code !=
+        DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_SOURCE_ADDRESS_MISMATCH) {
+        printf("FAIL: %s: different Source Address did not return 0x02\n", name);
         return 1;
     }
 
@@ -193,14 +197,14 @@ static int test_parameter_errors_preserve_context(void)
 
     if (doip_routing_activation_state_reset(&context) != DOIP_RESULT_OK ||
         doip_routing_activation_state_process_request(
-            &context, &request, 0x00u, &response_code) != DOIP_RESULT_OK) {
+            &context, &request, &response_code) != DOIP_RESULT_OK) {
         printf("FAIL: %s: setup failed\n", name);
         return 1;
     }
 
     response_code = 0xFFu;
     result = doip_routing_activation_state_process_request(
-        &context, NULL, 0x00u, &response_code);
+        &context, NULL, &response_code);
     if (check_result("null_request", DOIP_RESULT_INVALID_ARGUMENT, result) != 0 ||
         response_code != 0u) {
         printf("FAIL: null_request: result or initialized Response Code incorrect\n");
@@ -212,7 +216,7 @@ static int test_parameter_errors_preserve_context(void)
     }
 
     result = doip_routing_activation_state_process_request(
-        NULL, &request, 0x00u, &response_code);
+        NULL, &request, &response_code);
     if (check_result("null_context", DOIP_RESULT_INVALID_ARGUMENT, result) != 0 ||
         response_code != 0u) {
         printf("FAIL: null_context: result or initialized Response Code incorrect\n");
@@ -220,13 +224,13 @@ static int test_parameter_errors_preserve_context(void)
     }
 
     result = doip_routing_activation_state_process_request(
-        &context, &request, 0x00u, NULL);
+        &context, &request, NULL);
     if (check_result("null_response_code", DOIP_RESULT_INVALID_ARGUMENT, result) != 0) {
         return 1;
     }
 
     result = doip_routing_activation_state_process_request(
-        &context, &request, 0u, &response_code);
+        &context, &request, &response_code);
     if (check_result(name, DOIP_RESULT_OK, result) != 0) {
         return 1;
     }
@@ -254,7 +258,7 @@ static int test_reset_and_reactivate(void)
 
     if (doip_routing_activation_state_reset(&context) != DOIP_RESULT_OK ||
         doip_routing_activation_state_process_request(
-            &context, &request, 0x00u, &response_code) != DOIP_RESULT_OK) {
+            &context, &request, &response_code) != DOIP_RESULT_OK) {
         printf("FAIL: %s: setup failed\n", name);
         return 1;
     }
@@ -273,7 +277,7 @@ static int test_reset_and_reactivate(void)
 
     response_code = 0u;
     result = doip_routing_activation_state_process_request(
-        &context, &request, 0x00u, &response_code);
+        &context, &request, &response_code);
     if (check_result(name, DOIP_RESULT_OK, result) != 0) {
         return 1;
     }
@@ -297,7 +301,7 @@ static int test_invalid_context_state_is_rejected(void)
     doip_result_t result;
 
     result = doip_routing_activation_state_process_request(
-        &context, &request, 0x00u, &response_code);
+        &context, &request, &response_code);
     if (check_result(name, DOIP_RESULT_INVALID_ARGUMENT, result) != 0) {
         return 1;
     }

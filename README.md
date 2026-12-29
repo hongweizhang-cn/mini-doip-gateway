@@ -46,8 +46,9 @@ flowchart LR
 
 - C99 DoIP Generic Header encoding and decoding, including validation of the project's currently supported protocol version (`0x02`) and inverse (`0xFD`).
 - Basic Routing Activation Request (7-byte payload) and Response (9-byte payload) encoding and decoding.
-- Gateway processing of complete Routing Activation Request messages and generation of complete Routing Activation Response messages.
-- A minimal Routing Activation state model: the first request activates the context; a repeated request from the same logical address is treated as successful; a different logical address receives the configured conflict Response Code without replacing the active address.
+- Gateway processing of complete Routing Activation Request messages, including support checks for Activation Types `0x00` and `0x01` and an exact configured client Source Address allow-list.
+- A minimal single-socket Routing Activation state model: the first known client request activates routing; a repeat using the same SA and either supported Activation Type succeeds; a different configured SA on that same socket receives `0x02`.
+- Response Codes `0x00`, `0x02`, and `0x06` are sent before the current TCP_DATA socket is closed. Successful `0x10` responses keep the socket open.
 - A Windows Winsock TCP Server with a single-client service loop, bounded payload buffering, TCP short-read handling, and complete-send handling.
 - A Windows Tester Simulator that validates the response Header, Payload Type, Payload Length, Response Body, client/entity logical addresses, and Response Code. It reports success only for Response Code `0x10` and matching logical addresses.
 - The Tester uses a 3-second connection timeout and a 5-second total deadline for its send operation and for each exact-read stage (response Header and response Payload).
@@ -108,8 +109,10 @@ It defaults to `127.0.0.1:13400`. Use `-ServerAddress` and `-Port` to select ano
 ### Simplifications
 
 - The state manager holds one logical client context, not a multi-connection state table.
-- The first Routing Activation Request is accepted by the project's simplified state policy; activation type and broader authorization/business policy are not fully evaluated.
-- The server configures `0x03` as its conflict Response Code, while the state module leaves that policy value explicit. This is a project configuration, not a claim that the value is universally correct for every standards-defined conflict case.
+- The default server configuration recognizes the explicitly configured Tester Source Addresses `0x0E00` and `0x0E01`. These are project allocations selected from the Table 13 external regulatory diagnostic test equipment range; this is not a claim that either address is universally allocated or that this demo implements regulated diagnostic services.
+- Only Activation Types `0x00` and `0x01` are supported. Any other Type is rejected with `0x06`; optional VM-specific Types are not treated as supported merely because ISO 13400 permits VM-specific definitions.
+- The same-socket, different-SA case returns `0x02`. The Gateway does not generate `0x03`, which requires the same SA to be active on a different TCP_DATA socket.
+- The synchronous server does not accept and reject a contender while another client is active; consequently the socket-capacity `0x01` path is not implemented. The server does not claim support for all concurrent-socket Routing Activation cases.
 - The implementation currently accepts only Header version `0x02` with inverse `0xFD`.
 - The basic request and response forms do not include OEM-specific extension data.
 - The TCP Server and Tester use a local 4096-byte payload bound.
@@ -117,7 +120,8 @@ It defaults to `127.0.0.1:13400`. Use `-ServerAddress` and `-Port` to select ano
 ### Not implemented
 
 - A complete ISO 13400 state machine, every standardized response code, or official conformance/certification.
-- Multiple simultaneous TCP clients or concurrent connection handling.
+- Multiple simultaneous TCP clients, contender rejection, Response Code `0x01`, or cross-socket duplicate-SA handling with `0x03`.
+- Additional authentication and Response Code `0x04`, confirmation and Response Codes `0x05`/`0x11`, or TLS and Response Code `0x07`. These optional features are deferred; the project does not create authentication or confirmation state.
 - UDP Vehicle Identification, Alive Check, Diagnostic Message handling, or end-to-end diagnostic forwarding.
 - Integration with a real vehicle-side ECU or network.
 - OEM-specific extension data.

@@ -26,6 +26,11 @@
 #define TEST_REQUEST_MESSAGE_SIZE \
     (DOIP_GENERIC_HEADER_SIZE + DOIP_ROUTING_ACTIVATION_REQUEST_PAYLOAD_SIZE)
 
+static const uint16_t configured_client_logical_addresses[] = {
+    TESTER_LOGICAL_ADDRESS,
+    (uint16_t)0x0E01u
+};
+
 typedef enum {
     FAKE_PEER_VALID_REJECTION = 0,
     FAKE_PEER_INVALID_HEADER,
@@ -303,7 +308,10 @@ static int test_end_to_end_with_gateway(void)
 
     result = doip_tcp_server_init(
         &thread_data.server, "127.0.0.1", 0u,
-        ENTITY_LOGICAL_ADDRESS, 0x03u);
+        ENTITY_LOGICAL_ADDRESS,
+        configured_client_logical_addresses,
+        sizeof(configured_client_logical_addresses) /
+            sizeof(configured_client_logical_addresses[0]));
     if (result != DOIP_RESULT_OK ||
         doip_tcp_server_start(&thread_data.server) != DOIP_RESULT_OK) {
         printf("FAIL: could not start Gateway TCP Server for Tester integration\n");

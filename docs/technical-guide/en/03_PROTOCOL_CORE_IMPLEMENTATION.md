@@ -63,6 +63,8 @@ This helper copies with an explicit capacity. It does not provide `memmove` sema
 
 `doip_routing_activation_request_decode` requires exactly 7 bytes. A shorter input returns `BUFFER_TOO_SMALL`; a longer input returns `UNSUPPORTED`. It requires all four Reserved bytes to be zero, otherwise returning `INVALID_HEADER`. On success, it decodes into a local structure and then assigns the output. It does not validate the Activation Type value or the Logical Address range.
 
+Semantic policy is applied by Gateway Core after structural decoding: only Activation Types `0x00` and `0x01` are supported, and the Source Address must exactly match the configured client-SA list. Unsupported Type returns Response Code `0x06`; an SA outside the list returns `0x00`. These checks are intentionally not part of the portable byte-level Codec.
+
 `test_doip_routing_activation_request.c` covers encoding/decoding, null pointers, capacity, an overlength body, and nonzero Reserved bytes.
 
 ### Response Codec

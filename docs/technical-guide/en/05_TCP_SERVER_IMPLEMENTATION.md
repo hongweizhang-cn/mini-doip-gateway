@@ -13,7 +13,7 @@ The Server is built only on Windows. Defaults in `doip_tcp_server_main.c` are:
 | Bind Address | `127.0.0.1` | First positional argument; numeric IPv4. |
 | TCP Port | `13400` | Second positional argument, decimal `0..65535`; zero requests an OS-assigned port. |
 | Entity Logical Address | `0x1000` | Constant in `main`; not a command-line argument. |
-| Conflict Response Code | `0x03` | Constant in `main`; not a command-line argument. |
+| Configured client Source Addresses | `0x0E00`, `0x0E01` | Explicit list in `main`; not command-line arguments. |
 
 `doip_tcp_server_init` requires a nonempty address string shorter than 16 bytes and copies it into `doip_tcp_server_t.bind_address`; it does not parse the IP. `doip_tcp_server_start` later uses `InetPtonA(AF_INET, ...)` to parse a numeric IPv4 address. Hostnames and IPv6 are not supported.
 
@@ -63,7 +63,7 @@ The Server has no total read deadline for a Header or Body. The 100 ms interval 
 
 `doip_tcp_server_run` atomically transitions the lifecycle from LISTENING to RUNNING, waits for the listening socket to become readable, and calls `accept`. It handles one client at a time; it does not accept/process other clients concurrently while the current client is being served.
 
-The accepted client is also made nonblocking. After the connection ends, a message is rejected, or a socket error occurs, the Server closes `client_socket`, calls `doip_gateway_reset_routing_activation`, and returns to the accept loop. A fatal listening-socket error causes resource cleanup, transitions to STOPPED, and returns an error.
+The accepted client is also made nonblocking. After a successful `0x10`, the Server continues processing messages on the same socket. For Gateway actions requiring closure, it first sends the complete Response, then exits the client loop. After disconnect, rejection, or socket error, the Server closes `client_socket`, calls `doip_gateway_reset_routing_activation`, and returns to the accept loop. A fatal listening-socket error causes resource cleanup, transitions to STOPPED, and returns an error.
 
 ## Shutdown and Resource Ownership
 
@@ -76,7 +76,7 @@ The accepted client is also made nonblocking. After the connection ends, a messa
 
 ## Relationship Between the Server and Gateway
 
-The Transport does not interpret Routing Activation business fields. It ensures that one complete DoIP message is available within the local size limit, then passes it to the Gateway. The Gateway returns a complete encoded message; the Transport sends those bytes without rebuilding the Header. A Gateway error ends the current client connection. The Server does not generate a generic DoIP error Response.
+The Transport does not interpret Routing Activation business fields. It ensures that one complete DoIP message is available within the local size limit, then passes it to the Gateway. The Gateway returns a complete encoded message and an explicit keep-open/close-after-response action; the Transport sends those bytes without rebuilding the Header and applies the action after the full send. The Server does not accept a contender while servicing an active client, so it does not generate capacity Response Code `0x01` or cross-socket duplicate-SA `0x03`. A Gateway structural error ends the current client connection without a generic DoIP error Response.
 
 ## Error Handling and Test Coverage
 

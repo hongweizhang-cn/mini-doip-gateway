@@ -13,12 +13,34 @@
 doip_result_t doip_gateway_init(
     doip_gateway_t *gateway,
     uint16_t doip_entity_logical_address,
-    uint8_t conflict_response_code)
+    const uint16_t *configured_client_logical_addresses,
+    size_t configured_client_logical_address_count)
 {
+    size_t i;
+    size_t j;
     doip_result_t result;
 
-    if (gateway == NULL) {
+    if ((gateway == NULL) ||
+        (configured_client_logical_addresses == NULL) ||
+        (configured_client_logical_address_count == 0u) ||
+        (configured_client_logical_address_count >
+            DOIP_GATEWAY_MAX_CONFIGURED_CLIENT_ADDRESSES) ||
+        (doip_entity_logical_address == 0u)) {
         return DOIP_RESULT_INVALID_ARGUMENT;
+    }
+
+    for (i = 0u; i < configured_client_logical_address_count; ++i) {
+        if ((configured_client_logical_addresses[i] == 0u) ||
+            (configured_client_logical_addresses[i] ==
+                doip_entity_logical_address)) {
+            return DOIP_RESULT_INVALID_ARGUMENT;
+        }
+        for (j = 0u; j < i; ++j) {
+            if (configured_client_logical_addresses[i] ==
+                configured_client_logical_addresses[j]) {
+                return DOIP_RESULT_INVALID_ARGUMENT;
+            }
+        }
     }
 
     result = doip_routing_activation_state_reset(&gateway->routing_activation);
@@ -27,7 +49,12 @@ doip_result_t doip_gateway_init(
     }
 
     gateway->doip_entity_logical_address = doip_entity_logical_address;
-    gateway->conflict_response_code = conflict_response_code;
+    for (i = 0u; i < configured_client_logical_address_count; ++i) {
+        gateway->configured_client_logical_addresses[i] =
+            configured_client_logical_addresses[i];
+    }
+    gateway->configured_client_logical_address_count =
+        configured_client_logical_address_count;
 
     return DOIP_RESULT_OK;
 }
@@ -47,7 +74,8 @@ doip_result_t doip_gateway_process_message(
     size_t input_message_size,
     uint8_t *output_message,
     size_t output_message_capacity,
-    size_t *output_size)
+    size_t *output_size,
+    doip_gateway_connection_action_t *connection_action)
 {
     doip_message_view_t decoded_request_message;
     doip_routing_activation_request_t activation_request;
@@ -58,11 +86,15 @@ doip_result_t doip_gateway_process_message(
     if (output_size != NULL) {
         *output_size = 0u;
     }
+    if (connection_action != NULL) {
+        *connection_action = DOIP_GATEWAY_CONNECTION_KEEP_OPEN;
+    }
 
     if ((gateway == NULL) ||
         (input_message == NULL) ||
         (output_message == NULL) ||
-        (output_size == NULL)) {
+        (output_size == NULL) ||
+        (connection_action == NULL)) {
         return DOIP_RESULT_INVALID_ARGUMENT;
     }
 
@@ -93,13 +125,45 @@ doip_result_t doip_gateway_process_message(
         return DOIP_RESULT_BUFFER_TOO_SMALL;
     }
 
-    result = doip_routing_activation_state_process_request(
-        &gateway->routing_activation,
-        &activation_request,
-        gateway->conflict_response_code,
-        &response_code);
-    if (result != DOIP_RESULT_OK) {
-        return result;
+    if ((activation_request.activation_type !=
+            DOIP_ROUTING_ACTIVATION_TYPE_DEFAULT) &&
+        (activation_request.activation_type !=
+            DOIP_ROUTING_ACTIVATION_TYPE_REGULATORY)) {
+        response_code =
+            DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_UNSUPPORTED_TYPE;
+        *connection_action = DOIP_GATEWAY_CONNECTION_CLOSE_AFTER_RESPONSE;
+    } else {
+        size_t address_index;
+        int source_address_is_configured = 0;
+
+        for (address_index = 0u;
+             address_index < gateway->configured_client_logical_address_count;
+             ++address_index) {
+            if (gateway->configured_client_logical_addresses[address_index] ==
+                activation_request.source_address) {
+                source_address_is_configured = 1;
+                break;
+            }
+        }
+
+        if (!source_address_is_configured) {
+            response_code =
+                DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_UNKNOWN_SOURCE_ADDRESS;
+            *connection_action = DOIP_GATEWAY_CONNECTION_CLOSE_AFTER_RESPONSE;
+        } else {
+            result = doip_routing_activation_state_process_request(
+                &gateway->routing_activation,
+                &activation_request,
+                &response_code);
+            if (result != DOIP_RESULT_OK) {
+                return result;
+            }
+            if (response_code ==
+                DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_SOURCE_ADDRESS_MISMATCH) {
+                *connection_action =
+                    DOIP_GATEWAY_CONNECTION_CLOSE_AFTER_RESPONSE;
+            }
+        }
     }
 
     response_parameters.doip_entity_logical_address =
