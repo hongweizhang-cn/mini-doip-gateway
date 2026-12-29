@@ -6,6 +6,7 @@
 #include "doip_routing_activation.h"
 #include "doip_routing_activation_request.h"
 #include "doip_routing_activation_response.h"
+#include "doip_vehicle_identity.h"
 
 #define DOIP_GATEWAY_RESPONSE_MESSAGE_SIZE \
     (DOIP_GENERIC_HEADER_SIZE + DOIP_ROUTING_ACTIVATION_RESPONSE_PAYLOAD_SIZE)
@@ -29,6 +30,17 @@ doip_result_t doip_gateway_init(
         return DOIP_RESULT_INVALID_ARGUMENT;
     }
 
+    result = doip_vehicle_identity_init(&gateway->vehicle_identity);
+    if (result != DOIP_RESULT_OK) {
+        return result;
+    }
+    result = doip_vehicle_identity_set_logical_address(
+        &gateway->vehicle_identity,
+        doip_entity_logical_address);
+    if (result != DOIP_RESULT_OK) {
+        return result;
+    }
+
     for (i = 0u; i < configured_client_logical_address_count; ++i) {
         if ((configured_client_logical_addresses[i] == 0u) ||
             (configured_client_logical_addresses[i] ==
@@ -48,7 +60,6 @@ doip_result_t doip_gateway_init(
         return result;
     }
 
-    gateway->doip_entity_logical_address = doip_entity_logical_address;
     for (i = 0u; i < configured_client_logical_address_count; ++i) {
         gateway->configured_client_logical_addresses[i] =
             configured_client_logical_addresses[i];
@@ -167,7 +178,7 @@ doip_result_t doip_gateway_process_message(
     }
 
     response_parameters.doip_entity_logical_address =
-        gateway->doip_entity_logical_address;
+        gateway->vehicle_identity.doip_entity_logical_address;
     response_parameters.response_code = response_code;
 
     result = doip_routing_activation_encode_response_message(

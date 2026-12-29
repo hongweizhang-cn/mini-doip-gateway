@@ -228,7 +228,7 @@ static int expect_routing_activation(
             output,
             output_size,
             source_address,
-            gateway->doip_entity_logical_address,
+            gateway->vehicle_identity.doip_entity_logical_address,
             expected_response_code) != 0 ||
         (connection_action != expected_action)) {
         printf("FAIL: %s: Response Code or connection action mismatch\n", name);

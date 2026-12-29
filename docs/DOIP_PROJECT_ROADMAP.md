@@ -11,8 +11,8 @@
 
 ## Current Project Status
 
-- **Current Stage:** Phase 0 is Completed; Phase 1 is In Progress. Phases 1.1 and 1.2 are Completed.
-- **Completed Work:** The Phase 0 review is documented in [PHASE0_IMPLEMENTATION_REVIEW.md](./PHASE0_IMPLEMENTATION_REVIEW.md), Phase 1.1 Routing Activation decisions and limitations are documented in [PHASE1_1_ROUTING_ACTIVATION_DESIGN.md](./PHASE1_1_ROUTING_ACTIVATION_DESIGN.md), and Phase 1.2 TCP behavior and timeout implementation are recorded in [PHASE1_2_TCP_COMMUNICATION_ASSESSMENT.md](./PHASE1_2_TCP_COMMUNICATION_ASSESSMENT.md) and [PHASE1_2_TCP_TIMEOUT_DESIGN.md](./PHASE1_2_TCP_TIMEOUT_DESIGN.md). The project has nine portable/protocol unit-test targets and two Windows TCP integration-test targets.
+- **Current Stage:** Phase 0 is Completed; Phase 1 is In Progress. Phases 1.1 and 1.2 are Completed. Phase 1.3-A Vehicle Identity Data Model is Completed.
+- **Completed Work:** The Phase 0 review is documented in [PHASE0_IMPLEMENTATION_REVIEW.md](./PHASE0_IMPLEMENTATION_REVIEW.md), Phase 1.1 Routing Activation decisions and limitations are documented in [PHASE1_1_ROUTING_ACTIVATION_DESIGN.md](./PHASE1_1_ROUTING_ACTIVATION_DESIGN.md), Phase 1.2 TCP behavior and timeout implementation are recorded in [PHASE1_2_TCP_COMMUNICATION_ASSESSMENT.md](./PHASE1_2_TCP_COMMUNICATION_ASSESSMENT.md) and [PHASE1_2_TCP_TIMEOUT_DESIGN.md](./PHASE1_2_TCP_TIMEOUT_DESIGN.md), and Phase 1.3-A is recorded in [PHASE1_3_A_VEHICLE_IDENTITY_DESIGN.md](./PHASE1_3_A_VEHICLE_IDENTITY_DESIGN.md). The project has ten portable/protocol unit-test targets and two Windows TCP integration-test targets.
 - **Implementation Baseline:**
 
   | Area | Status | Existing Capability |
@@ -20,17 +20,18 @@
   | Generic Header | Partially Implemented | 8-byte encoding/decoding, Protocol Version and Inverse Version validation, and basic Payload Length encoding/decoding and checks. |
   | Routing Activation | Phase 1.1 Completed (scoped implementation) | Supports Activation Types `0x00` and `0x01`, exact configured client-SA validation, response codes `0x00`, `0x02`, `0x06`, and `0x10`, same-socket/same-SA retries, explicit close-after-response behavior, and disconnect state reset. This is not complete ISO 13400-2 coverage. |
   | TCP Communication | Phase 1.2 Completed (scoped implementation) | Windows Winsock single-client synchronous Server/Tester, byte-stream framing regression coverage, 2 s Initial and 5 min General Inactivity timers, project Header/Payload receive deadlines, and Send no-progress/absolute deadlines. This is not complete ISO 13400-2 coverage. |
-  | Build and Tests | Already Implemented | C99, CMake, CTest, nine portable/protocol unit-test targets, and two Windows TCP integration-test targets. |
-  | Vehicle Identification and UDP Discovery | Not Implemented | No vehicle identification workflow or UDP discovery. |
+  | Build and Tests | Already Implemented | C99, CMake, CTest, ten portable/protocol unit-test targets, and two Windows TCP integration-test targets. |
+  | Vehicle Identity Data Model | Phase 1.3-A Completed | Fixed-size VIN/EID/GID, Gateway-owned logical address, invalidity handling, status validation, and exact VIN/EID matching. |
+  | Vehicle Identification and UDP Discovery | Partially Pending | Identity model implemented; message codecs and UDP Discovery are not implemented. |
   | Alive Check | Not Implemented | No Alive Check messages or timeout handling. |
   | Diagnostic Message / ACK / NACK | Not Implemented | No DoIP diagnostic message transport or acknowledgement handling. |
   | ECU Configuration and Multi-ECU Routing | Not Implemented | No ECU configuration, routing table, or multi-ECU diagnostic routing. |
   | UDS Service Integration | Not Implemented | No UDS service dispatcher or service implementation. |
   | Diagnostic Security and Systematic Fuzzing | Not Implemented | No complete diagnostic security mechanisms or systematic fuzz/security testing. |
 
-- **Latest Phase 1.2 Verification:** Clean Build passed (38 build steps); full CTest passed 11/11; `test_doip_tcp_server` passed three consecutive standalone runs; `git diff --check` passed. These results validate the current implementation and tests only; they do not establish complete protocol, security, or ISO conformance.
+- **Latest Verification:** Clean build passed (41 build steps); full CTest passed 12/12. The existing TCP Server and Tester integration targets and Phase 1.1 Routing Activation targets remain passing. `git diff --check` passed after the final diff. These results validate the current implementation and tests only; they do not establish complete protocol, security, or ISO conformance.
 - **Phase 1.2 Validation Limits:** The 5-minute General Inactivity timer and Server Send-stall deadlines are tested with synthetic-time helper tests, not long or timing-sensitive loopback stalls. No public timeout configuration API or test-only production hook was introduced.
-- **Major Remaining Gaps:** Routing Activation Response Code `0x01` capacity rejection and `0x03` cross-socket duplicate-SA handling; Vehicle Identification and UDP Discovery; Alive Check; Diagnostic Message/ACK/NACK; ECU Configuration and Routing Table; Multi-ECU Routing; UDS Service Integration; complete diagnostic security mechanisms; and systematic fuzz/security testing.
+- **Major Remaining Gaps:** Routing Activation Response Code `0x01` capacity rejection and `0x03` cross-socket duplicate-SA handling; Vehicle Identification codecs and UDP Discovery; VIN/GID synchronization procedures; Alive Check; Diagnostic Message/ACK/NACK; ECU Configuration and Routing Table; Multi-ECU Routing; UDS Service Integration; complete diagnostic security mechanisms; and systematic fuzz/security testing.
 - **Next Focus:**
   1. Phase 1.3 — Vehicle Identification.
   2. Phase 1.4 — ECU Configuration and Routing.
@@ -171,7 +172,16 @@ The 5-minute General Inactivity behavior and Send-stall deadline arithmetic are 
 
 ### 1.3 Vehicle Identification
 
-**Status: Pending**
+**Status: In Progress**
+
+#### 1.3-A Vehicle Identity Data Model
+
+**Status: Completed**
+
+- [x] Add fixed-size VIN, EID, GID, and status fields.
+- [x] Reuse one Gateway DoIP Entity logical address in the identity model.
+- [x] Add initialization, validation, invalidity handling, and exact match helpers.
+- [x] Add deterministic unit tests.
 
 - [ ] Implement Vehicle Identification Request.
 - [ ] Implement Vehicle Identification Request with EID.

@@ -6,6 +6,7 @@
 
 #include "doip_routing_activation_state.h"
 #include "doip_types.h"
+#include "doip_vehicle_identity.h"
 
 #define DOIP_GATEWAY_MAX_CONFIGURED_CLIENT_ADDRESSES 128u
 #define DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_UNKNOWN_SOURCE_ADDRESS \
@@ -24,7 +25,7 @@ typedef enum {
  */
 typedef struct {
     doip_routing_activation_context_t routing_activation;
-    uint16_t doip_entity_logical_address;
+    doip_vehicle_identity_t vehicle_identity;
     uint16_t configured_client_logical_addresses[
         DOIP_GATEWAY_MAX_CONFIGURED_CLIENT_ADDRESSES];
     size_t configured_client_logical_address_count;
