@@ -16,7 +16,9 @@ add_library(doip_core STATIC
 if(WIN32)
     target_sources(doip_core PRIVATE
         src/doip_tcp_server.c
+        src/doip_udp_ipv4.c
         src/doip_udp_server.c
+        src/doip_tester_discovery.c
         src/doip_tester.c
     )
     target_link_libraries(doip_core PUBLIC ws2_32 iphlpapi)

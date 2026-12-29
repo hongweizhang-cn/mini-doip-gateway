@@ -22,6 +22,60 @@ static uint32_t read_u32_be(const uint8_t *bytes)
         (uint32_t)bytes[3];
 }
 
+doip_result_t doip_vehicle_identification_udp_discovery_header_encode(
+    const doip_header_t *header,
+    uint8_t *buffer,
+    size_t buffer_size)
+{
+    doip_header_t normal_header;
+    uint32_t expected_payload_length;
+    doip_result_t result;
+
+    if ((header == NULL) || (buffer == NULL)) {
+        return DOIP_RESULT_INVALID_ARGUMENT;
+    }
+    if (buffer_size < DOIP_GENERIC_HEADER_SIZE) {
+        return DOIP_RESULT_BUFFER_TOO_SMALL;
+    }
+    if ((header->protocol_version !=
+            DOIP_VEHICLE_IDENTIFICATION_DEFAULT_PROTOCOL_VERSION) ||
+        (header->inverse_protocol_version !=
+            DOIP_VEHICLE_IDENTIFICATION_DEFAULT_PROTOCOL_VERSION_INVERSE)) {
+        return DOIP_RESULT_INVALID_HEADER;
+    }
+
+    if (header->payload_type ==
+        DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST) {
+        expected_payload_length = 0u;
+    } else if (header->payload_type ==
+        DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST_WITH_EID) {
+        expected_payload_length =
+            (uint32_t)DOIP_VEHICLE_IDENTIFICATION_EID_REQUEST_PAYLOAD_SIZE;
+    } else if (header->payload_type ==
+        DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST_WITH_VIN) {
+        expected_payload_length =
+            (uint32_t)DOIP_VEHICLE_IDENTIFICATION_VIN_REQUEST_PAYLOAD_SIZE;
+    } else {
+        return DOIP_RESULT_INVALID_HEADER;
+    }
+    if (header->payload_length != expected_payload_length) {
+        return DOIP_RESULT_INVALID_LENGTH;
+    }
+
+    normal_header = *header;
+    normal_header.protocol_version = DOIP_PROTOCOL_VERSION;
+    normal_header.inverse_protocol_version = DOIP_PROTOCOL_VERSION_INVERSE;
+    result = doip_header_encode(&normal_header, buffer, buffer_size);
+    if (result != DOIP_RESULT_OK) {
+        return result;
+    }
+
+    buffer[0] = DOIP_VEHICLE_IDENTIFICATION_DEFAULT_PROTOCOL_VERSION;
+    buffer[1] =
+        DOIP_VEHICLE_IDENTIFICATION_DEFAULT_PROTOCOL_VERSION_INVERSE;
+    return DOIP_RESULT_OK;
+}
+
 doip_result_t doip_vehicle_identification_udp_discovery_header_decode(
     const uint8_t *buffer,
     size_t buffer_size,

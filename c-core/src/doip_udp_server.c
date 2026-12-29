@@ -10,12 +10,12 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
-#include <iphlpapi.h>
 
 #include "doip_header.h"
 #include "doip_message.h"
 #include "doip_payload_type.h"
 #include "doip_vehicle_identification.h"
+#include "doip_udp_ipv4.h"
 #include "doip_udp_schedule.h"
 
 #define DOIP_UDP_SERVER_STATE_STOPPED 0L
@@ -77,39 +77,12 @@ static int identity_is_usable(const doip_vehicle_identity_t *identity)
 
 static doip_result_t collect_interface_addresses(doip_udp_server_t *server)
 {
-    union {
-        uint64_t alignment;
-        uint8_t bytes[
-            sizeof(MIB_IPADDRTABLE) +
-            (DOIP_UDP_SERVER_MAX_INTERFACES * sizeof(MIB_IPADDRROW))];
-    } table_buffer;
-    PMIB_IPADDRTABLE table;
-    ULONG table_size = (ULONG)sizeof(table_buffer.bytes);
-    DWORD query_result;
-    DWORD i;
-
-    query_result = GetIpAddrTable(
-        (PMIB_IPADDRTABLE)table_buffer.bytes, &table_size, FALSE);
-    if (query_result != NO_ERROR) {
-        server->last_system_error = (int)query_result;
-        return DOIP_RESULT_UNSUPPORTED;
-    }
-
-    table = (PMIB_IPADDRTABLE)table_buffer.bytes;
-    if ((size_t)table->dwNumEntries > DOIP_UDP_SERVER_MAX_INTERFACES) {
-        server->last_system_error = ERROR_BUFFER_OVERFLOW;
-        return DOIP_RESULT_UNSUPPORTED;
-    }
-
-    server->interface_count = 0u;
-    for (i = 0u; i < table->dwNumEntries; ++i) {
-        server->interface_addresses_host_order[i] =
-            (uint32_t)ntohl(table->table[i].dwAddr);
-        server->interface_netmasks_host_order[i] =
-            (uint32_t)ntohl(table->table[i].dwMask);
-    }
-    server->interface_count = (size_t)table->dwNumEntries;
-    return DOIP_RESULT_OK;
+    return doip_udp_ipv4_collect_interfaces(
+        server->interface_addresses_host_order,
+        server->interface_netmasks_host_order,
+        DOIP_UDP_SERVER_MAX_INTERFACES,
+        &server->interface_count,
+        &server->last_system_error);
 }
 
 static int source_is_ignored(

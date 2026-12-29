@@ -249,4 +249,21 @@ if(WIN32)
 
     add_test(NAME test_doip_tester COMMAND test_doip_tester)
     set_tests_properties(test_doip_tester PROPERTIES TIMEOUT 20)
+
+    add_executable(test_doip_tester_discovery
+        test_doip_tester_discovery.c
+    )
+
+    target_link_libraries(test_doip_tester_discovery PRIVATE doip_core ws2_32)
+
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_doip_tester_discovery PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+        )
+    endif()
+
+    add_test(NAME test_doip_tester_discovery COMMAND test_doip_tester_discovery)
+    set_tests_properties(test_doip_tester_discovery PROPERTIES TIMEOUT 30)
 endif()

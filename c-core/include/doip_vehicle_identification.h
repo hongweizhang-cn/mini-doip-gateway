@@ -25,6 +25,16 @@ doip_result_t doip_vehicle_identification_udp_discovery_header_decode(
     doip_header_t *header);
 
 /*
+ * Encode only a Vehicle Identification Request Generic Header. It requires
+ * the 0xFF/0x00 default-version pair and a supported request Payload Type;
+ * the general Generic Header encoder remains strict for ordinary messages.
+ */
+doip_result_t doip_vehicle_identification_udp_discovery_header_encode(
+    const doip_header_t *header,
+    uint8_t *buffer,
+    size_t buffer_size);
+
+/*
  * The 0x0001 request has no payload bytes. buffer is not accessed and may be
  * NULL; buffer_capacity does not affect the result.
  */

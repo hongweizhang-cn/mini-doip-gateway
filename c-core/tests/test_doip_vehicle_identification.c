@@ -427,6 +427,71 @@ static int test_header_version_handling(void)
     return 0;
 }
 
+static int test_udp_discovery_header_encoding(void)
+{
+    doip_header_t header;
+    uint8_t bytes[DOIP_GENERIC_HEADER_SIZE];
+
+    header.protocol_version =
+        DOIP_VEHICLE_IDENTIFICATION_DEFAULT_PROTOCOL_VERSION;
+    header.inverse_protocol_version =
+        DOIP_VEHICLE_IDENTIFICATION_DEFAULT_PROTOCOL_VERSION_INVERSE;
+    header.payload_type = DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST;
+    header.payload_length = 0u;
+    if (check_result(
+            "encode default generic request header",
+            DOIP_RESULT_OK,
+            doip_vehicle_identification_udp_discovery_header_encode(
+                &header, bytes, sizeof(bytes))) != 0 ||
+        bytes[0] != 0xFFu || bytes[1] != 0x00u ||
+        bytes[2] != 0x00u || bytes[3] != 0x01u ||
+        bytes[4] != 0x00u || bytes[7] != 0x00u) {
+        printf("FAIL: default Generic Request Header bytes\n");
+        return 1;
+    }
+
+    header.payload_type =
+        DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST_WITH_EID;
+    header.payload_length = 6u;
+    if (check_result(
+            "encode default EID request header",
+            DOIP_RESULT_OK,
+            doip_vehicle_identification_udp_discovery_header_encode(
+                &header, bytes, sizeof(bytes))) != 0 ||
+        bytes[0] != 0xFFu || bytes[1] != 0x00u ||
+        bytes[2] != 0x00u || bytes[3] != 0x02u ||
+        bytes[7] != 0x06u) {
+        printf("FAIL: default EID Request Header bytes\n");
+        return 1;
+    }
+
+    header.payload_type =
+        DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST_WITH_VIN;
+    header.payload_length = 17u;
+    if (check_result(
+            "encode default VIN request header",
+            DOIP_RESULT_OK,
+            doip_vehicle_identification_udp_discovery_header_encode(
+                &header, bytes, sizeof(bytes))) != 0 ||
+        bytes[0] != 0xFFu || bytes[1] != 0x00u ||
+        bytes[2] != 0x00u || bytes[3] != 0x03u ||
+        bytes[7] != 0x11u) {
+        printf("FAIL: default VIN Request Header bytes\n");
+        return 1;
+    }
+
+    header.payload_type = DOIP_PAYLOAD_TYPE_VEHICLE_ANNOUNCEMENT;
+    header.payload_length = 33u;
+    if (check_result(
+            "default version rejected for response encode",
+            DOIP_RESULT_INVALID_HEADER,
+            doip_vehicle_identification_udp_discovery_header_encode(
+                &header, bytes, sizeof(bytes))) != 0) {
+        return 1;
+    }
+    return 0;
+}
+
 static int test_request_capacity_and_null_arguments(void)
 {
     const uint8_t eid[DOIP_VEHICLE_IDENTITY_EID_SIZE] = {1u, 2u, 3u, 4u, 5u, 6u};
@@ -475,6 +540,7 @@ int main(void)
         test_response_layout_and_round_trip() != 0 ||
         test_response_invalidity_bytes_and_lengths() != 0 ||
         test_header_version_handling() != 0 ||
+        test_udp_discovery_header_encoding() != 0 ||
         test_request_capacity_and_null_arguments() != 0) {
         return 1;
     }

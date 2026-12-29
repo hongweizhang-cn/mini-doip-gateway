@@ -11,8 +11,8 @@
 
 ## Current Project Status
 
-- **Current Stage:** Phase 0 is Completed; Phase 1 is In Progress. Phases 1.1 and 1.2 and Phase 1.3-A, 1.3-B, and 1.3-C are Completed. Phase 1.3 as a whole remains In Progress.
-- **Completed Work:** The Phase 0 review is documented in [PHASE0_IMPLEMENTATION_REVIEW.md](./PHASE0_IMPLEMENTATION_REVIEW.md), Phase 1.1 Routing Activation decisions and limitations are documented in [PHASE1_1_ROUTING_ACTIVATION_DESIGN.md](./PHASE1_1_ROUTING_ACTIVATION_DESIGN.md), Phase 1.2 TCP behavior and timeout implementation are recorded in [PHASE1_2_TCP_COMMUNICATION_ASSESSMENT.md](./PHASE1_2_TCP_COMMUNICATION_ASSESSMENT.md) and [PHASE1_2_TCP_TIMEOUT_DESIGN.md](./PHASE1_2_TCP_TIMEOUT_DESIGN.md), Phase 1.3-A is recorded in [PHASE1_3_A_VEHICLE_IDENTITY_DESIGN.md](./PHASE1_3_A_VEHICLE_IDENTITY_DESIGN.md), Phase 1.3-B is recorded in [PHASE1_3_B_VEHICLE_IDENTIFICATION_CODEC_DESIGN.md](./PHASE1_3_B_VEHICLE_IDENTIFICATION_CODEC_DESIGN.md), and Phase 1.3-C is recorded in [PHASE1_3_C_GATEWAY_UDP_DISCOVERY_DESIGN.md](./PHASE1_3_C_GATEWAY_UDP_DISCOVERY_DESIGN.md). The project has twelve portable/protocol unit-test targets and three Windows integration-test targets.
+- **Current Stage:** Phase 0 is Completed; Phase 1 is In Progress. Phases 1.1, 1.2, and 1.3-A through 1.3-D are Completed. Phase 1.3 as a whole remains In Progress; Phase 1.3-E is still pending.
+- **Completed Work:** The Phase 0 review is documented in [PHASE0_IMPLEMENTATION_REVIEW.md](./PHASE0_IMPLEMENTATION_REVIEW.md), Phase 1.1 Routing Activation decisions and limitations are documented in [PHASE1_1_ROUTING_ACTIVATION_DESIGN.md](./PHASE1_1_ROUTING_ACTIVATION_DESIGN.md), Phase 1.2 TCP behavior and timeout implementation are recorded in [PHASE1_2_TCP_COMMUNICATION_ASSESSMENT.md](./PHASE1_2_TCP_COMMUNICATION_ASSESSMENT.md) and [PHASE1_2_TCP_TIMEOUT_DESIGN.md](./PHASE1_2_TCP_TIMEOUT_DESIGN.md), Phase 1.3-A is recorded in [PHASE1_3_A_VEHICLE_IDENTITY_DESIGN.md](./PHASE1_3_A_VEHICLE_IDENTITY_DESIGN.md), Phase 1.3-B is recorded in [PHASE1_3_B_VEHICLE_IDENTIFICATION_CODEC_DESIGN.md](./PHASE1_3_B_VEHICLE_IDENTIFICATION_CODEC_DESIGN.md), Phase 1.3-C is recorded in [PHASE1_3_C_GATEWAY_UDP_DISCOVERY_DESIGN.md](./PHASE1_3_C_GATEWAY_UDP_DISCOVERY_DESIGN.md), and Phase 1.3-D is recorded in [PHASE1_3_D_TESTER_UDP_DISCOVERY_DESIGN.md](./PHASE1_3_D_TESTER_UDP_DISCOVERY_DESIGN.md). The project has twelve portable/protocol unit-test targets and four Windows integration-test targets.
 - **Implementation Baseline:**
 
   | Area | Status | Existing Capability |
@@ -20,20 +20,20 @@
   | Generic Header | Partially Implemented | 8-byte encoding/decoding, Protocol Version and Inverse Version validation, and basic Payload Length encoding/decoding and checks. |
   | Routing Activation | Phase 1.1 Completed (scoped implementation) | Supports Activation Types `0x00` and `0x01`, exact configured client-SA validation, response codes `0x00`, `0x02`, `0x06`, and `0x10`, same-socket/same-SA retries, explicit close-after-response behavior, and disconnect state reset. This is not complete ISO 13400-2 coverage. |
   | TCP Communication | Phase 1.2 Completed (scoped implementation) | Windows Winsock single-client synchronous Server/Tester, byte-stream framing regression coverage, 2 s Initial and 5 min General Inactivity timers, project Header/Payload receive deadlines, and Send no-progress/absolute deadlines. This is not complete ISO 13400-2 coverage. |
-  | Build and Tests | Already Implemented | C99, CMake, CTest, twelve portable/protocol unit-test targets, and three Windows integration-test targets. |
+  | Build and Tests | Already Implemented | C99, CMake, CTest, twelve portable/protocol unit-test targets, and four Windows integration-test targets. |
   | Vehicle Identity Data Model | Phase 1.3-A Completed | Fixed-size VIN/EID/GID, Gateway-owned logical address, invalidity handling, status validation, and exact VIN/EID matching. |
-  | Vehicle Identification and UDP Discovery | Phase 1.3-C Completed (scoped) | IPv4 Gateway UDP Discovery, request matching, response handling, and scheduled announcements are implemented; Tester discovery is pending. |
+  | Vehicle Identification and UDP Discovery | Phase 1.3-D Completed (scoped) | IPv4 Gateway discovery/announcements, Tester request collection, explicit Entity selection, and UDP-to-TCP Routing Activation handoff are implemented; final Phase 1.3-E integration review remains. |
   | Alive Check | Not Implemented | No Alive Check messages or timeout handling. |
   | Diagnostic Message / ACK / NACK | Not Implemented | No DoIP diagnostic message transport or acknowledgement handling. |
   | ECU Configuration and Multi-ECU Routing | Not Implemented | No ECU configuration, routing table, or multi-ECU diagnostic routing. |
   | UDS Service Integration | Not Implemented | No UDS service dispatcher or service implementation. |
   | Diagnostic Security and Systematic Fuzzing | Not Implemented | No complete diagnostic security mechanisms or systematic fuzz/security testing. |
 
-- **Latest Verification:** Clean CMake configure and full build passed (50 build steps); full CTest passed 15/15, including the existing TCP Server and Tester integration targets. The UDP Server integration test also passed three consecutive repeat runs. `git diff --check` passed. These results validate the selected implementation and tests only; they do not establish complete protocol, security, or ISO conformance.
+- **Latest Verification:** Clean CMake configure and full build passed; full CTest passed 16/16, including TCP Server, Gateway UDP Server, Tester, and Tester Discovery integration targets. The Tester Discovery integration test also passed three consecutive repeat runs. `git diff --check` passed. These results validate the selected implementation and tests only; they do not establish complete protocol, security, or ISO conformance.
 - **Phase 1.2 Validation Limits:** The 5-minute General Inactivity timer and Server Send-stall deadlines are tested with synthetic-time helper tests, not long or timing-sensitive loopback stalls. No public timeout configuration API or test-only production hook was introduced.
-- **Major Remaining Gaps:** Routing Activation Response Code `0x01` capacity rejection and `0x03` cross-socket duplicate-SA handling; Tester-side Vehicle Discovery, response collection, and selection; VIN/GID synchronization procedures; IPv6 discovery; Alive Check; Diagnostic Message/ACK/NACK; ECU Configuration and Routing Table; Multi-ECU Routing; UDS Service Integration; complete diagnostic security mechanisms; and systematic fuzz/security testing.
+- **Major Remaining Gaps:** Phase 1.3-E final integration review; Routing Activation Response Code `0x01` capacity rejection and `0x03` cross-socket duplicate-SA handling; complete `A_Vehicle_Discovery_Timer` retry behavior; VIN/GID synchronization procedures; IPv6 discovery; Alive Check; Diagnostic Message/ACK/NACK; ECU Configuration and Routing Table; Multi-ECU Routing; UDS Service Integration; complete diagnostic security mechanisms; and systematic fuzz/security testing.
 - **Next Focus:**
-  1. Phase 1.3-D/E — Tester Discovery and end-to-end integration.
+  1. Phase 1.3-E — Final discovery integration review and documentation.
   2. Phase 1.4 — ECU Configuration and Routing.
   3. Phase 1.5 — Diagnostic Message Handling.
   4. Phase 1.6 — Alive Check and Additional Messages.
@@ -205,12 +205,14 @@ The 5-minute General Inactivity behavior and Send-stall deadline arithmetic are 
 
 #### 1.3-D Tester UDP Discovery
 
-**Status: Pending**
+**Status: Completed**
 
-- [ ] Send generic, EID, and VIN discovery requests from the Tester.
-- [ ] Collect Vehicle Announcements and Identification Responses within the applicable collection window.
-- [ ] Store and display discovered Entity address and identity data.
-- [ ] Select an Entity and hand its IPv4 address and Logical Address to the existing TCP/Routing Activation flow.
+- [x] Send generic, EID, and VIN discovery requests from the Tester using a dynamic UDP source port.
+- [x] Collect solicited responses and unsolicited Announcements over the 2 s collection window.
+- [x] Store and display multiple discovered Entity records with bounded capacity and duplicate handling.
+- [x] Require explicit Entity selection and hand the selected IPv4 address and Logical Address to the existing TCP/Routing Activation flow.
+- [x] Add loopback tests for request payloads, response collection, listener behavior, selection, cancellation, and UDP-to-TCP handoff.
+- [x] Document standard port/timing references, implementation policy, and limitations.
 
 #### 1.3-E Discovery Integration and Documentation
 
@@ -220,7 +222,7 @@ The 5-minute General Inactivity behavior and Send-stall deadline arithmetic are 
 - [ ] Validate discovery response collection and selection behavior.
 - [ ] Complete Phase 1.3 limitations and user-facing documentation without claiming full ISO conformance.
 
-**Expected Result:** A Tester can discover a simulated DoIP Entity through UDP, collect and select its identity, and then use the existing TCP Routing Activation flow. Phase 1.3-C alone completes only the Gateway side.
+**Expected Result:** The scoped Tester can discover simulated DoIP Entities through UDP, collect and explicitly select an identity, and then use the existing TCP Routing Activation flow. This does not claim complete ISO 13400-2 coverage.
 
 ### 1.4 ECU Configuration and Routing
 
@@ -569,9 +571,9 @@ Update this table whenever a phase or major milestone changes.
 
 # 6. Recommended Development Priority
 
-Phases 1.1, 1.2, and Phase 1.3-A/B/C are complete. **Phase 1.3-D/E — Tester Discovery and end-to-end integration are the current development tasks.** Validate the existing implementation before extending it, and base any transport architecture changes on test results.
+Phases 1.1, 1.2, and Phase 1.3-A/B/C/D are complete. **Phase 1.3-E — Final discovery integration review and documentation is the current development task.** Validate the existing implementation before extending it, and base any transport architecture changes on test results.
 
-1. **Vehicle Identification (Phase 1.3-D/E):** Implement Tester discovery, response collection, Entity selection, and end-to-end UDP-to-TCP handoff.
+1. **Vehicle Identification (Phase 1.3-E):** Complete the cross-phase review and documentation for the implemented UDP discovery, explicit Entity selection, and TCP handoff.
 2. **ECU Configuration and Routing (Phase 1.4):** Add ECU configuration, registration, Logical Address lookup, routing-table behavior, and diagnostic request/response routing for multiple simulated ECUs.
 3. **Diagnostic Message Handling (Phase 1.5):** Add DoIP Diagnostic Message encoding/decoding, address and payload validation, acknowledgements, and forwarding. Keep UDS service parsing and processing in Phase 2.
 4. **Alive Check and Additional Messages (Phase 1.6):** Add Alive Check and connection-liveness handling, followed by Entity Status and Diagnostic Power Mode messages.
@@ -605,4 +607,4 @@ The ultimate goal is to use this project as a practical portfolio demonstrating 
 
 **Current Version:** Pre-v1.0; Phase 1 In Progress
 
-**Next Milestone:** Phase 1.3-D — Tester UDP Discovery
+**Next Milestone:** Phase 1.3-E — Discovery Integration and Documentation
