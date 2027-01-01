@@ -158,6 +158,69 @@ static int destination_is_broadcast(
     return 0;
 }
 
+static doip_result_t bind_dynamic_request_socket(
+    doip_tester_discovery_t *discovery)
+{
+    const uint32_t port_count =
+        (uint32_t)DOIP_TESTER_DISCOVERY_DYNAMIC_PORT_MAX -
+        (uint32_t)DOIP_TESTER_DISCOVERY_DYNAMIC_PORT_MIN + 1u;
+    struct sockaddr_in bound_address;
+    doip_result_t result;
+    uint32_t start_port_index;
+    uint32_t attempt;
+
+    result = bind_udp_socket(
+        request_socket(discovery),
+        discovery->bind_address,
+        0u,
+        &bound_address,
+        &discovery->last_socket_error);
+    if ((result == DOIP_RESULT_OK) &&
+        (ntohs(bound_address.sin_port) >=
+            DOIP_TESTER_DISCOVERY_DYNAMIC_PORT_MIN)) {
+        discovery->request_source_port = ntohs(bound_address.sin_port);
+        return set_socket_nonblocking(
+            discovery, request_socket(discovery));
+    }
+
+    if (socket_is_valid(discovery->request_socket)) {
+        if (closesocket(request_socket(discovery)) == SOCKET_ERROR) {
+            record_socket_error(discovery);
+            return DOIP_RESULT_UNSUPPORTED;
+        }
+        discovery->request_socket = (uintptr_t)INVALID_SOCKET;
+    }
+    result = create_udp_socket(discovery, &discovery->request_socket);
+    if (result != DOIP_RESULT_OK) {
+        return result;
+    }
+
+    start_port_index = (uint32_t)(GetTickCount64() % (uint64_t)port_count);
+    for (attempt = 0u; attempt < port_count; ++attempt) {
+        uint32_t port_index = (start_port_index + attempt) % port_count;
+        uint16_t port = (uint16_t)(
+            (uint32_t)DOIP_TESTER_DISCOVERY_DYNAMIC_PORT_MIN + port_index);
+
+        result = bind_udp_socket(
+            request_socket(discovery),
+            discovery->bind_address,
+            port,
+            NULL,
+            &discovery->last_socket_error);
+        if (result == DOIP_RESULT_OK) {
+            discovery->request_source_port = port;
+            discovery->last_socket_error = 0;
+            return set_socket_nonblocking(
+                discovery, request_socket(discovery));
+        }
+        if ((discovery->last_socket_error != WSAEADDRINUSE) &&
+            (discovery->last_socket_error != WSAEACCES)) {
+            return result;
+        }
+    }
+    return DOIP_RESULT_UNSUPPORTED;
+}
+
 static doip_result_t encode_request_datagram(
     const doip_tester_discovery_request_t *request,
     uint8_t *datagram,
@@ -227,9 +290,10 @@ static doip_result_t encode_request_datagram(
 
 static int identity_is_usable(const doip_vehicle_identity_t *identity)
 {
-    return doip_vehicle_identity_vin_is_configured(identity) ||
+    return (doip_vehicle_identity_validate(identity) == DOIP_RESULT_OK) &&
+        (doip_vehicle_identity_vin_is_configured(identity) ||
         (doip_vehicle_identity_eid_is_configured(identity) &&
-            doip_vehicle_identity_gid_is_configured(identity));
+            doip_vehicle_identity_gid_is_configured(identity)));
 }
 
 static int identities_are_same_entity(
@@ -247,7 +311,10 @@ static int identities_are_same_entity(
         return 0;
     }
 
-    if (existing_eid_configured && incoming_eid_configured) {
+    if (existing_eid_configured != incoming_eid_configured) {
+        return 0;
+    }
+    if (existing_eid_configured) {
         return memcmp(existing->identity.eid, identity->eid,
                 DOIP_VEHICLE_IDENTITY_EID_SIZE) == 0;
     }
@@ -370,7 +437,8 @@ static void receive_datagrams(
         }
 
         source_address_host_order = (uint32_t)ntohl(source.sin_addr.s_addr);
-        if (doip_udp_ipv4_source_is_broadcast_or_multicast(
+        if ((source_address_host_order == 0u) ||
+            doip_udp_ipv4_source_is_broadcast_or_multicast(
                 source_address_host_order,
                 discovery->interface_addresses_host_order,
                 discovery->interface_netmasks_host_order,
@@ -399,7 +467,6 @@ doip_result_t doip_tester_discovery_init(
     int listen_for_announcements)
 {
     WSADATA winsock_data;
-    struct sockaddr_in bound_address;
     doip_result_t result;
     int startup_result;
     const char *bind_address = (local_bind_ipv4 == NULL)
@@ -445,27 +512,10 @@ doip_result_t doip_tester_discovery_init(
         (void)close_sockets(discovery);
         return result;
     }
-    result = bind_udp_socket(
-        request_socket(discovery),
-        discovery->bind_address,
-        0u,
-        &bound_address,
-        &discovery->last_socket_error);
+    result = bind_dynamic_request_socket(discovery);
     if (result != DOIP_RESULT_OK) {
         (void)close_sockets(discovery);
         return result;
-    }
-    result = set_socket_nonblocking(
-        discovery, request_socket(discovery));
-    if (result != DOIP_RESULT_OK) {
-        (void)close_sockets(discovery);
-        return result;
-    }
-    discovery->request_source_port = ntohs(bound_address.sin_port);
-    if (discovery->request_source_port <
-        DOIP_TESTER_DISCOVERY_DYNAMIC_PORT_MIN) {
-        (void)close_sockets(discovery);
-        return DOIP_RESULT_UNSUPPORTED;
     }
 
     if (listen_for_announcements) {

@@ -120,8 +120,8 @@ static int build_request_with_activation_type(
         return 1;
     }
 
-    header.protocol_version = 0x02u;
-    header.inverse_protocol_version = 0xFDu;
+    header.protocol_version = DOIP_PROTOCOL_VERSION;
+    header.inverse_protocol_version = DOIP_PROTOCOL_VERSION_INVERSE;
     header.payload_type = payload_type;
     header.payload_length = (uint32_t)sizeof(body);
     return doip_message_encode(&header, body, sizeof(body), message, TEST_REQUEST_SIZE)

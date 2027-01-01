@@ -592,7 +592,6 @@ doip_result_t doip_tcp_server_init(
     memset(server, 0, sizeof(*server));
     memcpy(server->bind_address, bind_address, address_length + 1u);
     server->configured_port = port;
-    server->doip_entity_logical_address = doip_entity_logical_address;
     server->listen_socket = (uintptr_t)INVALID_SOCKET;
     server->client_socket = (uintptr_t)INVALID_SOCKET;
 

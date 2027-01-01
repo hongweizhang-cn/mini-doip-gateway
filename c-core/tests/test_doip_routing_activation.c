@@ -86,8 +86,8 @@ static int build_request_message(
         return 1;
     }
 
-    header.protocol_version = 0x02u;
-    header.inverse_protocol_version = 0xFDu;
+    header.protocol_version = DOIP_PROTOCOL_VERSION;
+    header.inverse_protocol_version = DOIP_PROTOCOL_VERSION_INVERSE;
     header.payload_type = payload_type_selector == 0u
         ? DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST
         : 0x8001u;
@@ -141,8 +141,9 @@ static int check_successful_response(
     if (check_result(name, DOIP_RESULT_OK, result) != 0) {
         return 1;
     }
-    if ((message.header.protocol_version != 0x02u) ||
-        (message.header.inverse_protocol_version != 0xFDu) ||
+    if ((message.header.protocol_version != DOIP_PROTOCOL_VERSION) ||
+        (message.header.inverse_protocol_version !=
+            DOIP_PROTOCOL_VERSION_INVERSE) ||
         (message.header.payload_type != DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_RESPONSE) ||
         (message.header.payload_length != DOIP_ROUTING_ACTIVATION_RESPONSE_PAYLOAD_SIZE)) {
         printf("FAIL: %s: response Generic Header mismatch\n", name);

@@ -78,11 +78,11 @@ static int check_header(
 static int test_encode_nonempty_message(void)
 {
     const char *name = "encode_nonempty_message";
-    const doip_header_t header = {0x02u, 0xFDu, 0x8001u, 3u};
+    const doip_header_t header = {0x03u, 0xFCu, 0x8001u, 3u};
     const uint8_t payload[3] = {0x10u, 0x20u, 0x30u};
     uint8_t buffer[11];
     const uint8_t expected[11] = {
-        0x02u, 0xFDu, 0x80u, 0x01u,
+        0x03u, 0xFCu, 0x80u, 0x01u,
         0x00u, 0x00u, 0x00u, 0x03u,
         0x10u, 0x20u, 0x30u
     };
@@ -99,14 +99,14 @@ static int test_encode_nonempty_message(void)
 static int test_encode_preserves_extra_capacity(void)
 {
     const char *name = "encode_preserves_extra_capacity";
-    const doip_header_t header = {0x02u, 0xFDu, 0x0005u, 1u};
+    const doip_header_t header = {0x03u, 0xFCu, 0x0005u, 1u};
     const uint8_t payload[1] = {0xA5u};
     uint8_t buffer[12] = {
         0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu,
         0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu
     };
     const uint8_t expected[12] = {
-        0x02u, 0xFDu, 0x00u, 0x05u,
+        0x03u, 0xFCu, 0x00u, 0x05u,
         0x00u, 0x00u, 0x00u, 0x01u,
         0xA5u, 0xCCu, 0xCCu, 0xCCu
     };
@@ -123,7 +123,7 @@ static int test_encode_preserves_extra_capacity(void)
 static int test_encode_length_mismatch_no_write(void)
 {
     const char *name = "encode_length_mismatch_no_write";
-    const doip_header_t header = {0x02u, 0xFDu, 0x8001u, 2u};
+    const doip_header_t header = {0x03u, 0xFCu, 0x8001u, 2u};
     const uint8_t payload[3] = {0x10u, 0x20u, 0x30u};
     uint8_t buffer[11];
     uint8_t expected[11];
@@ -146,7 +146,7 @@ static int test_encode_length_mismatch_no_write(void)
 static int test_encode_capacity_too_small_no_write(void)
 {
     const char *name = "encode_capacity_too_small_no_write";
-    const doip_header_t header = {0x02u, 0xFDu, 0x8001u, 3u};
+    const doip_header_t header = {0x03u, 0xFCu, 0x8001u, 3u};
     const uint8_t payload[3] = {0x10u, 0x20u, 0x30u};
     uint8_t buffer[10];
     uint8_t expected[10];
@@ -168,7 +168,7 @@ static int test_encode_capacity_too_small_no_write(void)
 
 static int test_encode_null_arguments(void)
 {
-    const doip_header_t header = {0x02u, 0xFDu, 0x8001u, 1u};
+    const doip_header_t header = {0x03u, 0xFCu, 0x8001u, 1u};
     const uint8_t payload[1] = {0x11u};
     uint8_t buffer[9];
     doip_result_t result;
@@ -194,7 +194,7 @@ static int test_encode_null_arguments(void)
 static int test_encode_payload_size_exceeds_uint32(void)
 {
     const char *name = "encode_payload_size_exceeds_uint32";
-    const doip_header_t header = {0x02u, 0xFDu, 0x8001u, UINT32_MAX};
+    const doip_header_t header = {0x03u, 0xFCu, 0x8001u, UINT32_MAX};
     uint8_t buffer[DOIP_GENERIC_HEADER_SIZE] = {
         0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu
     };
@@ -224,11 +224,11 @@ static int test_decode_nonempty_message(void)
 {
     const char *name = "decode_nonempty_message";
     const uint8_t buffer[11] = {
-        0x02u, 0xFDu, 0x80u, 0x01u,
+        0x03u, 0xFCu, 0x80u, 0x01u,
         0x00u, 0x00u, 0x00u, 0x03u,
         0x10u, 0x20u, 0x30u
     };
-    const doip_header_t expected_header = {0x02u, 0xFDu, 0x8001u, 3u};
+    const doip_header_t expected_header = {0x03u, 0xFCu, 0x8001u, 3u};
     const uint8_t expected_payload[3] = {0x10u, 0x20u, 0x30u};
     doip_message_view_t message;
     doip_result_t result;
@@ -252,9 +252,9 @@ static int test_decode_nonempty_message(void)
 static int test_zero_length_round_trip(void)
 {
     const char *name = "zero_length_round_trip";
-    const doip_header_t header = {0x02u, 0xFDu, 0x0005u, 0u};
+    const doip_header_t header = {0x03u, 0xFCu, 0x0005u, 0u};
     const uint8_t expected[DOIP_GENERIC_HEADER_SIZE] = {
-        0x02u, 0xFDu, 0x00u, 0x05u,
+        0x03u, 0xFCu, 0x00u, 0x05u,
         0x00u, 0x00u, 0x00u, 0x00u
     };
     uint8_t buffer[DOIP_GENERIC_HEADER_SIZE];
@@ -304,7 +304,7 @@ static int check_message_unchanged(
 static int test_decode_short_header_preserves_output(void)
 {
     const char *name = "decode_short_header_preserves_output";
-    const uint8_t buffer[7] = {0x02u, 0xFDu, 0x80u, 0x01u, 0u, 0u, 0u};
+    const uint8_t buffer[7] = {0x03u, 0xFCu, 0x80u, 0x01u, 0u, 0u, 0u};
     const doip_message_view_t initial = {{0x11u, 0xEEu, 0x2222u, 0x33333333u}, buffer};
     doip_message_view_t message = initial;
     doip_result_t result;
@@ -321,7 +321,7 @@ static int test_decode_truncated_payload_preserves_output(void)
 {
     const char *name = "decode_truncated_payload_preserves_output";
     const uint8_t buffer[10] = {
-        0x02u, 0xFDu, 0x80u, 0x01u,
+        0x03u, 0xFCu, 0x80u, 0x01u,
         0x00u, 0x00u, 0x00u, 0x03u,
         0x10u, 0x20u
     };
@@ -341,7 +341,7 @@ static int test_decode_trailing_data_preserves_output(void)
 {
     const char *name = "decode_trailing_data_preserves_output";
     const uint8_t buffer[10] = {
-        0x02u, 0xFDu, 0x80u, 0x01u,
+        0x03u, 0xFCu, 0x80u, 0x01u,
         0x00u, 0x00u, 0x00u, 0x01u,
         0x10u, 0x20u
     };
@@ -381,12 +381,12 @@ static int test_decode_unknown_type_and_large_length(void)
 {
     const char *name = "decode_unknown_type_and_large_length";
     const uint8_t unknown_type_message[9] = {
-        0x02u, 0xFDu, 0xFEu, 0xDCu,
+        0x03u, 0xFCu, 0xFEu, 0xDCu,
         0x00u, 0x00u, 0x00u, 0x01u,
         0x55u
     };
     const uint8_t large_length_header[DOIP_GENERIC_HEADER_SIZE] = {
-        0x02u, 0xFDu, 0xFEu, 0xDCu,
+        0x03u, 0xFCu, 0xFEu, 0xDCu,
         0x01u, 0x02u, 0x03u, 0x04u
     };
     doip_message_view_t message;

@@ -26,7 +26,7 @@ reference.
 | Clause 9.3, REQ 7.DoIP-031 | Broadcast/multicast source addresses are ignored for normal processing | Shared IPv4 source filter drops these responses |
 | Clause 9.3, REQ 7.DoIP-122 | One complete DoIP message per UDP datagram | Each received datagram is validated independently; exact total length is required |
 | Clause 11.2, Table 17, REQ 4.DoIP-010 | Tester listens on `UDP_DISCOVERY` for unsolicited messages | Optional-by-configuration, enabled by default listener socket binds UDP 13400 |
-| Clause 11.2, Table 41, REQ 4.DoIP-135 | Tester request source uses a dynamically assigned port in 49152-65535 | Request socket is bound before sending; initialization rejects a port below 49152 |
+| Clause 11.2, Table 41, REQ 4.DoIP-135 | Tester request source uses a dynamically assigned port in 49152-65535 | Request socket is bound before sending; an out-of-range system ephemeral port triggers a bounded scan of the required range |
 | Clause 11.2, Table 41, REQ 4.DoIP-136 | Tester listens on its dynamic request port before transmitting and continues for `A_DoIP_Ctrl` | Bound request socket is active before `sendto`; response collection continues for 2 s |
 | Clause 11.2, Table 41, REQ 4.DoIP-137 | Identification responses are addressed to the requester's dynamic port; the response source port may be 13400 or dynamic | Responses are received on the request socket without restricting their source port |
 | Table 12, `A_DoIP_Ctrl` | 2 s maximum response collection time for a broadcast discovery operation | A monotonic 2 s deadline is used; the implementation also applies it to EID/VIN queries as a project policy |
@@ -66,11 +66,13 @@ separate endpoints.
 
 ## 4. Socket Lifecycle
 
-Initialization enumerates IPv4 interfaces, starts Winsock, binds the request
-socket to the selected local address and port zero, and verifies that the
-assigned request port is in the required dynamic range. When requested, it
-then binds the independent announcement listener to UDP 13400. Any partial
-startup failure closes created sockets and balances Winsock startup.
+Initialization enumerates IPv4 interfaces, starts Winsock, and first binds
+the request socket to the selected local address and port zero. If the OS
+assigns a port below 49152, it closes that socket and scans the required
+49152-65535 range from a monotonic-time-derived starting point. The request
+socket is always bound before a request is sent. When requested, it then
+binds the independent announcement listener to UDP 13400. Any partial startup
+failure closes created sockets and balances Winsock startup.
 
 `doip_tester_discovery_run()` sends one complete datagram, then collects
 responses until its monotonic `GetTickCount64()` deadline. It uses `select()`
@@ -98,11 +100,12 @@ collection period.
 
 The collection has a fixed capacity of 32 records. Records retain IPv4
 address, UDP response source port, the complete decoded Table 5 identity,
-last-seen monotonic time, and response count. Repeated records with a
-configured EID and the same Entity Logical Address are merged. When EID is
-unconfigured, the endpoint and Logical Address are used as fallback, with
-configured VIN bytes used to distinguish conflicting identities where
-available. A full collection does not overwrite prior entries and continues
+last-seen monotonic time, and response count. Repeated records with a configured EID and the same Entity Logical Address
+are merged. When both records lack a configured EID, the endpoint and Logical
+Address are used as fallback, with configured VIN bytes used to distinguish
+conflicting identities where available. A record with configured EID is never
+merged with one without EID solely because the endpoint, Logical Address, and
+VIN match. A full collection does not overwrite prior entries and continues
 to the deadline.
 
 Selection is never automatic. The API supports explicit index, exact VIN,
@@ -128,6 +131,11 @@ by Tester Discovery.
 The `test_doip_tester_discovery` CTest target uses loopback UDP and TCP:
 
 - Confirms a dynamic request source port is bound before sending.
+- Exercises identity validity and keeps same-endpoint records with different
+  EID configuration states distinct.
+- Runs a real Gateway UDP server through Tester discovery, explicit selection,
+  and TCP Routing Activation (in addition to the fake multi-Entity responder
+  scenarios).
 - Verifies generic, EID, and VIN request Header/payload bytes at a fake UDP
   responder.
 - Collects multiple responses throughout the full 2 s window and rejects a

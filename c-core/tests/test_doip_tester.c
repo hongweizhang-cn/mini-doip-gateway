@@ -223,8 +223,8 @@ static int start_fake_peer(fake_peer_t *peer, fake_peer_mode_t mode)
 
     if (mode == FAKE_PEER_INVALID_HEADER) {
         memset(peer->response_message, 0, DOIP_GENERIC_HEADER_SIZE);
-        peer->response_message[0] = 0x03u;
-        peer->response_message[1] = 0xFCu;
+        peer->response_message[0] = 0x02u;
+        peer->response_message[1] = 0xFDu;
         peer->response_message[2] = 0x00u;
         peer->response_message[3] = 0x06u;
         peer->response_size = DOIP_GENERIC_HEADER_SIZE;

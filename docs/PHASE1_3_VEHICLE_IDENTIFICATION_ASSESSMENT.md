@@ -1,5 +1,10 @@
 # Phase 1.3 - Vehicle Identification Assessment
 
+> Historical pre-implementation assessment. Its proposed behavior and source
+> observations predate Phase 1.3-A through 1.3-D. For the verified current
+> implementation and ISO 13400-2:2019 cross-check, use
+> [PHASE1_3_E_CROSS_PHASE_INTEGRATION_REVIEW.md](./PHASE1_3_E_CROSS_PHASE_INTEGRATION_REVIEW.md).
+
 ## 1. Executive Summary
 
 Phase 1.3 is the next protocol increment for the Mini DoIP Gateway and Tester Simulator. The implementation goal is a scoped IPv4 vehicle-discovery workflow: one Gateway DoIP Entity can answer vehicle-identification requests on UDP port 13400, send vehicle announcements after IP configuration, and advertise a VIN or the corresponding invalidity value, an EID, a GID or invalidity value, a logical address, and synchronization/action information. A Tester can send discovery requests, collect responses and announcements, select a discovered Entity, and then use the existing TCP Routing Activation path.
@@ -237,7 +242,7 @@ Gaps:
 - no unsupported payload dispatcher for Gateway discovery;
 - no UDP-specific datagram exact-length handling beyond existing complete-buffer message validation.
 
-The existing Header API should be retained, but its strict version validation should not be blindly called for all discovery requests. A discovery-specific decode policy can accept `0xFF/0x00` only for payload type `0x0001/0x0002/0x0003`, while normal encoders continue using `0x02/0xFD`.
+The existing Header API should be retained, but its strict version validation should not be blindly called for all discovery requests. A discovery-specific decode policy can accept `0xFF/0x00` only for payload type `0x0001/0x0002/0x0003`, while normal encoders use the ISO 13400-2:2019 version `0x03/0xFC`.
 
 ### 6.2 Gateway architecture
 
@@ -481,7 +486,7 @@ The real UDP loopback test must use two Winsock UDP sockets or two processes. Un
 - exact Table 2/3/4/5 lengths;
 - no buffer overlap or capacity errors;
 - VIN/EID/GID fields remain fixed-width;
-- normal `0x02/0xFD` handling remains unchanged.
+- ordinary ISO 13400-2:2019 `0x03/0xFC` handling remains unchanged.
 
 ### 1.3-C: Gateway UDP Discovery and Announcements
 
@@ -623,8 +628,8 @@ Phase 1.3 implementation should be accepted only when:
 | Requirement / Clause | Description | Support Level | Project Impact |
 |---|---|---|---|
 | Table 16 / Clause 9.2 / REQ 7.DoIP-036, 037 | Generic Header in all DoIP messages | Mandatory | Reuse Header/Message codec; add discovery-specific `0xFF/0x00` policy |
-| REQ 7.DoIP-156 / Table 16 | Ignore default vehicle-identification protocol version `0xFF` | Mandatory for identification requests | Existing strict `0x02/0xFD` decoder needs a discovery context exception |
-| Table 17 / Clause 9.4 | Payload types and transport/port mapping | Mandatory for listed types | Add UDP handling for `0x0001`-`0x0004`; routing `0x0005/0x0006` remain TCP |
+| REQ 7.DoIP-156 / Table 16 | Ignore default vehicle-identification protocol version `0xFF` | Mandatory for identification requests | Default-version exception is confined to the three Vehicle Identification Request payload types; ordinary 2019 headers use `0x03/0xFC` |
+| Table 17 / Clause 9.4 Table 20 / Table 41 | Table 17 lists Payload Types; Tables 20 and 41 define relevant port roles | Mandatory for listed types | Add UDP handling for `0x0001`-`0x0004`; use the correct separate port references |
 | REQ 7.DoIP-122 / Clause 9.3 | One DoIP message per UDP datagram | Mandatory | Datagram receive must reject trailing or coalesced data |
 | REQ 7.DoIP-031 / Clause 9.3 | Ignore broadcast/multicast source IP packets | Mandatory | Add source address validation in UDP receive path |
 | REQ 8.DoIP-046 / Table 2 | Generic vehicle identification request | Mandatory | Add 0-byte payload codec and generic Gateway handler |
@@ -663,7 +668,7 @@ Phase 1.3 implementation should be accepted only when:
 
 Phase 1.3 is feasible without redesigning the completed TCP, Routing Activation, or timeout modules. The implementation should add a fixed vehicle identity, payload-specific codecs, an independent UDP discovery transport, Gateway response/announcement logic, and a Tester discovery/selection layer.
 
-The primary standard conflict is protocol-version handling: vehicle-identification requests use `0xFF/0x00`, while the existing project header is currently strict for `0x02/0xFD`. The implementation must preserve this distinction.
+The primary version-handling rule is that Vehicle Identification Requests may use `0xFF/0x00` in their defined context, while ordinary ISO 13400-2:2019 messages use `0x03/0xFC`. The Phase 1.3-E review records and corrects the earlier implementation's `0x02/0xFD` version mismatch.
 
 The recommended implementation sequence is identity model, codecs, Gateway UDP behavior, Tester discovery and selection, then integration tests and documentation. IPv6, full VIN/GID synchronization, UDP NACK, multi-Entity concurrency, and central-security activation should be deferred.
 

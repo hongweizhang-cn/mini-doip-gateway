@@ -4,13 +4,13 @@
 #include <stdint.h>
 
 static const uint8_t k_expected_wire[DOIP_GENERIC_HEADER_SIZE] = {
-    0x02u, 0xFDu, 0x80u, 0x01u, 0x01u, 0x02u, 0x03u, 0x04u
+    0x03u, 0xFCu, 0x80u, 0x01u, 0x01u, 0x02u, 0x03u, 0x04u
 };
 
 static void fill_sample_header(doip_header_t *header)
 {
-    header->protocol_version = 0x02u;
-    header->inverse_protocol_version = 0xFDu;
+    header->protocol_version = DOIP_PROTOCOL_VERSION;
+    header->inverse_protocol_version = DOIP_PROTOCOL_VERSION_INVERSE;
     header->payload_type = 0x8001u;
     header->payload_length = 0x01020304u;
 }
@@ -152,7 +152,7 @@ static int test_decode_ok(void)
     if (check_result(name, DOIP_RESULT_OK, result) != 0) {
         return 1;
     }
-    return check_header_fields(name, &header, 0x02u, 0xFDu, 0x8001u, 0x01020304u);
+    return check_header_fields(name, &header, 0x03u, 0xFCu, 0x8001u, 0x01020304u);
 }
 
 static int test_encode_decode_round_trip(void)
@@ -294,15 +294,15 @@ static int test_reject_unsupported_protocol_version(void)
     doip_result_t result;
 
     fill_sample_header(&header);
-    header.protocol_version = 0x03u;
+    header.protocol_version = 0x02u;
     if (doip_header_encode(&header, invalid_wire, sizeof(invalid_wire)) !=
         DOIP_RESULT_INVALID_HEADER) {
         printf("FAIL: %s: encoder accepted unsupported protocol version\n", name);
         return 1;
     }
 
-    invalid_wire[0] = 0x03u;
-    invalid_wire[1] = 0xFCu;
+    invalid_wire[0] = 0x02u;
+    invalid_wire[1] = 0xFDu;
     header.payload_type = 0x1234u;
     header.payload_length = 0x56789ABCu;
     result = doip_header_decode(invalid_wire, sizeof(invalid_wire), &header);
@@ -329,7 +329,7 @@ static int test_reject_mismatched_protocol_version_inverse(void)
     for (i = 0u; i < DOIP_GENERIC_HEADER_SIZE; ++i) {
         invalid_wire[i] = k_expected_wire[i];
     }
-    invalid_wire[1] = 0xFCu;
+    invalid_wire[1] = 0xFDu;
     header.payload_type = 0x1234u;
     header.payload_length = 0x56789ABCu;
 

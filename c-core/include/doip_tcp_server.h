@@ -18,7 +18,6 @@ typedef struct {
     char bind_address[DOIP_TCP_SERVER_ADDRESS_SIZE];
     uint16_t configured_port;
     uint16_t bound_port;
-    uint16_t doip_entity_logical_address;
     uintptr_t listen_socket;
     uintptr_t client_socket;
     volatile long stop_requested;

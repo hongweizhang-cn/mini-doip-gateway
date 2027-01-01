@@ -49,8 +49,8 @@ doip_result_t doip_routing_activation_encode_response_message(
         return result;
     }
 
-    response_header.protocol_version = 0x02u;
-    response_header.inverse_protocol_version = 0xFDu;
+    response_header.protocol_version = DOIP_PROTOCOL_VERSION;
+    response_header.inverse_protocol_version = DOIP_PROTOCOL_VERSION_INVERSE;
     response_header.payload_type = DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_RESPONSE;
     response_header.payload_length = (uint32_t)sizeof(response_payload);
 

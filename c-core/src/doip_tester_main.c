@@ -73,7 +73,10 @@ static void print_entity(
     print_hex_bytes(entity->identity.eid, DOIP_VEHICLE_IDENTITY_EID_SIZE);
     printf("  VIN=");
     print_hex_bytes(entity->identity.vin, DOIP_VEHICLE_IDENTITY_VIN_SIZE);
-    printf("  response-count=%lu\n",
+    printf("  further-action=0x%02X  vin-gid-sync=0x%02X  "
+        "response-count=%lu\n",
+        (unsigned int)entity->identity.further_action_required,
+        (unsigned int)entity->identity.vin_gid_sync_status,
         (unsigned long)entity->response_count);
 }
 
@@ -218,6 +221,14 @@ static int run_discovery(int argc, char **argv)
         (doip_tester_discovery_get_selected(
             &discovery, &selected_entity) != DOIP_RESULT_OK)) {
         fprintf(stderr, "Unable to select discovered Entity.\n");
+        return EXIT_FAILURE;
+    }
+    if (selected_entity->identity.further_action_required !=
+        DOIP_VEHICLE_FURTHER_ACTION_NO_ACTION) {
+        fprintf(stderr,
+            "Selected Entity requires unsupported further action 0x%02X; "
+            "TCP Routing Activation was not attempted.\n",
+            (unsigned int)selected_entity->identity.further_action_required);
         return EXIT_FAILURE;
     }
 

@@ -104,8 +104,9 @@ doip_result_t doip_vehicle_identity_set_further_action_required(
     if (identity == NULL) {
         return DOIP_RESULT_INVALID_ARGUMENT;
     }
-    if ((further_action_required >= 0x01u) &&
-        (further_action_required <= 0x0Fu)) {
+    if ((further_action_required != DOIP_VEHICLE_FURTHER_ACTION_NO_ACTION) &&
+        (further_action_required !=
+            DOIP_VEHICLE_FURTHER_ACTION_ROUTING_ACTIVATION)) {
         return DOIP_RESULT_INVALID_ARGUMENT;
     }
 
@@ -141,8 +142,10 @@ doip_result_t doip_vehicle_identity_validate(
         (identity->doip_entity_logical_address == 0xFFFFu)) {
         return DOIP_RESULT_INVALID_ARGUMENT;
     }
-    if ((identity->further_action_required >= 0x01u) &&
-        (identity->further_action_required <= 0x0Fu)) {
+    if ((identity->further_action_required !=
+            DOIP_VEHICLE_FURTHER_ACTION_NO_ACTION) &&
+        (identity->further_action_required !=
+            DOIP_VEHICLE_FURTHER_ACTION_ROUTING_ACTIVATION)) {
         return DOIP_RESULT_INVALID_ARGUMENT;
     }
     if ((identity->vin_gid_sync_status !=

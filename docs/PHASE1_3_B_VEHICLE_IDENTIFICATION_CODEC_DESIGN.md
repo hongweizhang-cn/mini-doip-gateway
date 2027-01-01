@@ -59,12 +59,15 @@ The payload APIs take caller-owned buffers and lengths/capacities. No dynamic al
 
 ## 5. Generic Header Version Handling
 
-`doip_header_decode()` remains unchanged and continues to accept only `0x02/0xFD`.
+`doip_header_decode()` remains unchanged and accepts only the ordinary
+ISO 13400-2:2019 pair `0x03/0xFC`. The earlier Phase 1.3-B implementation used
+`0x02/0xFD`, the ISO 13400-2:2012 version; the Phase 1.3-E standard review
+corrected this mismatch.
 
 The separate `doip_vehicle_identification_udp_discovery_header_decode()` helper:
 
 1. Requires a complete 8-byte Generic Header.
-2. Uses the existing `doip_header_decode()` for the ordinary `0x02/0xFD` case.
+2. Uses the existing `doip_header_decode()` for the ordinary `0x03/0xFC` case.
 3. Accepts `0xFF/0x00` only when the decoded Payload Type is `0x0001`, `0x0002`, or `0x0003`.
 4. Rejects `0xFF/0x00` for `0x0004`, Routing Activation, and other Payload Types.
 5. Rejects malformed inverse-version pairs.
@@ -93,7 +96,7 @@ This helper is explicitly for Vehicle Identification Request headers received in
 - all-zero and all-`0xFF` VIN/EID/GID payload fields;
 - arbitrary raw VIN bytes without ISO 3779 assumptions;
 - normal Header handling, default request version handling, wrong inverse, and rejection for non-request Payload Type;
-- regression that the general Header decoder still rejects the default version and accepts its usual `0x02/0xFD` format.
+- regression that the general Header decoder still rejects the default version and accepts its ordinary `0x03/0xFC` format.
 
 ## 8. Limitations and Deferred Items
 

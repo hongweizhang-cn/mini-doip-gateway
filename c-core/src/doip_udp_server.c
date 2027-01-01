@@ -211,6 +211,7 @@ static doip_result_t process_datagram(
 
     if ((datagram_size < DOIP_GENERIC_HEADER_SIZE) ||
         (source->sin_port == 0u) ||
+        (source->sin_addr.s_addr == htonl(INADDR_ANY)) ||
         source_is_ignored(server, (uint32_t)ntohl(source->sin_addr.s_addr))) {
         return DOIP_RESULT_OK;
     }

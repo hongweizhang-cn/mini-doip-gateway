@@ -2,12 +2,13 @@
 
 ## Project Summary
 
-`mini-doip-gateway` is an educational C99 implementation of a small DoIP Routing Activation path. It combines explicit Generic Header and payload codecs, a simplified single-client Routing Activation state model, a Windows Winsock TCP server that frames messages from a byte stream, and a Tester Simulator that validates the server response. The project is intentionally limited in scope and is not a complete ISO 13400 implementation or a certified product.
+`mini-doip-gateway` is an educational C99 implementation of selected DoIP functions. It combines fixed-size Vehicle Identity and Vehicle Identification codecs, an IPv4 UDP Gateway Discovery/Announcement path, a Tester Discovery and explicit-selection flow, and a Windows Winsock TCP Routing Activation path. The project is intentionally limited in scope and is not a complete ISO 13400 implementation or a certified product.
 
 ## Resume Bullet Drafts
 
 - Implemented C99 DoIP Generic Header and Routing Activation Request/Response codecs with explicit big-endian field handling, bounded buffers, and input-length validation.
 - Built a simplified Routing Activation Gateway Core and a Windows Winsock TCP server that reads complete messages from a TCP byte stream before passing them to the protocol core.
+- Implemented a scoped IPv4 Vehicle Discovery flow with exact payload codecs, UDP datagram validation, scheduled announcements, bounded Tester collection, and explicit Discovery-to-TCP handoff.
 - Added a Windows Tester Simulator and automated unit/integration tests covering response validation, partial TCP reads, malformed inputs, timeout behavior, and resource cleanup.
 
 ## Technical Interview Topics
@@ -19,7 +20,7 @@
    Structure padding, alignment, and host byte order are implementation-dependent. The codecs write and read each protocol field explicitly, including big-endian multi-byte values.
 
 3. **How is the Generic Header validated?**  
-   The decoder requires an 8-byte header and accepts the project's configured protocol version `0x02` with inverse `0xFD`; payload type and 32-bit payload length are decoded explicitly.
+   The ordinary decoder requires an 8-byte header and accepts ISO 13400-2:2019 version `0x03` with inverse `0xFC`. A separate Discovery Request decoder accepts `0xFF/0x00` only for Vehicle Identification Request payload types `0x0001` through `0x0003`.
 
 4. **How does the Gateway handle Routing Activation state?**  
    It tracks one simplified logical-client context. The first request activates it, a repeat from the same address succeeds, and a different address receives the configured conflict code without replacing the stored address.

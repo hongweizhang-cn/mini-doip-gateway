@@ -36,7 +36,7 @@ for this implementation.
 | Clause 9.2, Table 16, REQ 7.DoIP-036 / -037 / -156 | Generic Header and narrow default-version handling |
 | Clause 9.3, REQ 7.DoIP-031 / -122 | Ignore broadcast/multicast source addresses; one complete DoIP message per UDP datagram |
 | Clause 9.4, Table 19 | Generic Header NACK codes for malformed/unsupported messages |
-| Clause 9.4, Table 17; Clause 11.2 | UDP payload-type transport mapping and UDP port roles |
+| Clause 9.4, Table 20; Clause 11.2, Table 41 | UDP/TCP port roles and UDP discovery/test-equipment ports |
 | REQ 8.DoIP-125 | IPv4 Vehicle Announcement destination is limited broadcast |
 | REQ 8.DoIP-155 | IPv6 announcement behavior, not implemented in this phase |
 
@@ -54,11 +54,13 @@ implemented VIN/EID matching responses are immediate: REQ 8.DoIP-052/-053
 require an Entity match and do not prescribe applying the generic-request
 wait to these parameterized requests.
 
-Table 17 distinguishes the UDP endpoints: requests are sent to
-`UDP_DISCOVERY` port 13400; an Identification Response is sent back to the
-request datagram's source IP address and source UDP port; an Announcement is
-sent to IPv4 limited broadcast `255.255.255.255`, destination UDP port 13400.
-The response destination port is not the server's discovery port.
+Table 17 is the DoIP Payload Type summary, not the UDP port mapping. Clause
+9.4 Table 20 and Clause 11.2 Table 41 define the relevant port roles: requests
+are sent to `UDP_DISCOVERY` port 13400; an Identification Response is sent
+back to the request datagram's source IP address and source UDP port; an
+Announcement is sent to IPv4 limited broadcast `255.255.255.255`, destination
+UDP port 13400. The response destination port is not the server's discovery
+port.
 
 ## 3. UDP Architecture
 
@@ -140,7 +142,7 @@ Responses are generated only with the Phase 1.3-B
 Gateway-owned identity. The 33-byte body retains the codec's Table 5 field
 positions and Big-Endian Logical Address.
 
-The response Generic Header uses the ordinary `0x02/0xFD` pair and Payload
+The response Generic Header uses the ordinary ISO 13400-2:2019 `0x03/0xFC` pair and Payload
 Type `0x0004`. `sendto()` targets the source IP and source UDP port of the
 request datagram. No response is tied to Routing Activation state.
 

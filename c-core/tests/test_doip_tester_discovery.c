@@ -15,6 +15,7 @@
 #include "doip_header.h"
 #include "doip_payload_type.h"
 #include "doip_tcp_server.h"
+#include "doip_udp_server.h"
 #include "doip_vehicle_identification.h"
 
 #define TEST_ENTITY_COUNT ((size_t)3u)
@@ -37,6 +38,11 @@ typedef struct {
     doip_tcp_server_t server;
     doip_result_t result;
 } tcp_server_thread_data_t;
+
+typedef struct {
+    doip_udp_server_t server;
+    doip_result_t result;
+} udp_server_thread_data_t;
 
 typedef struct {
     doip_tester_discovery_t *discovery;
@@ -209,6 +215,23 @@ static DWORD WINAPI run_fake_discovery_server(LPVOID argument)
                 return fake->thread_result;
             }
             if (request_number == 0u) {
+                uint8_t invalid_response[
+                    DOIP_GENERIC_HEADER_SIZE +
+                    DOIP_VEHICLE_IDENTIFICATION_RESPONSE_PAYLOAD_SIZE];
+                (void)memcpy(
+                    invalid_response, response_datagram, response_size);
+                invalid_response[DOIP_GENERIC_HEADER_SIZE + 17u] = 0u;
+                invalid_response[DOIP_GENERIC_HEADER_SIZE + 18u] = 0u;
+                if (sendto(
+                        fake->socket_handle,
+                        (const char *)invalid_response,
+                        (int)response_size,
+                        0,
+                        (const struct sockaddr *)&tester_address,
+                        (int)sizeof(tester_address)) != (int)response_size) {
+                    fake->thread_result = 8u;
+                    return fake->thread_result;
+                }
                 response_datagram[response_size] = 0xA5u;
                 if (sendto(
                         fake->socket_handle,
@@ -231,6 +254,36 @@ static DWORD WINAPI run_fake_discovery_server(LPVOID argument)
                     (int)sizeof(tester_address)) != (int)response_size) {
                 fake->thread_result = 4u;
                 return fake->thread_result;
+            }
+            if ((request_number == 0u) &&
+                (payload_type ==
+                    DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST) &&
+                (entity_index == 0u)) {
+                doip_vehicle_identity_t identity_without_eid = identity;
+                uint8_t response_without_eid[
+                    DOIP_GENERIC_HEADER_SIZE +
+                    DOIP_VEHICLE_IDENTIFICATION_RESPONSE_PAYLOAD_SIZE];
+                size_t response_without_eid_size = 0u;
+
+                (void)memset(
+                    identity_without_eid.eid, 0,
+                    sizeof(identity_without_eid.eid));
+                if (build_response(
+                        &identity_without_eid,
+                        response_without_eid,
+                        sizeof(response_without_eid),
+                        &response_without_eid_size) != 0 ||
+                    sendto(
+                        fake->socket_handle,
+                        (const char *)response_without_eid,
+                        (int)response_without_eid_size,
+                        0,
+                        (const struct sockaddr *)&tester_address,
+                        (int)sizeof(tester_address)) !=
+                        (int)response_without_eid_size) {
+                    fake->thread_result = 9u;
+                    return fake->thread_result;
+                }
             }
             sent_match = 1;
             if (payload_type ==
@@ -283,6 +336,14 @@ static DWORD WINAPI run_tcp_server(LPVOID argument)
     tcp_server_thread_data_t *thread_data =
         (tcp_server_thread_data_t *)argument;
     thread_data->result = doip_tcp_server_run(&thread_data->server);
+    return 0u;
+}
+
+static DWORD WINAPI run_udp_server(LPVOID argument)
+{
+    udp_server_thread_data_t *thread_data =
+        (udp_server_thread_data_t *)argument;
+    thread_data->result = doip_udp_server_run(&thread_data->server);
     return 0u;
 }
 
@@ -435,10 +496,10 @@ static int test_discovery_collection_and_tcp_handoff(void)
     result = doip_tester_discovery_run(
         &discovery, "127.0.0.1", fake.port, &request);
     check(result == DOIP_RESULT_OK &&
-        discovery.entity_count == TEST_ENTITY_COUNT,
-        "generic Discovery collects multiple DoIP Entities through deadline");
+        discovery.entity_count == TEST_ENTITY_COUNT + 1u,
+        "generic Discovery keeps same-endpoint identities with different EID state distinct");
     check(discovery.invalid_datagram_count > 0u,
-        "trailing-byte response datagram is rejected");
+        "trailing-byte and invalid Logical Address responses are rejected");
     if (discovery.announcement_listener_enabled) {
         check(discovery.entities[0].response_count > 1u,
             "separate UDP_DISCOVERY listener receives unsolicited Announcement");
@@ -454,7 +515,7 @@ static int test_discovery_collection_and_tcp_handoff(void)
     result = doip_tester_discovery_run(
         &discovery, "127.0.0.1", fake.port, &request);
     check(result == DOIP_RESULT_OK &&
-        discovery.entity_count == TEST_ENTITY_COUNT,
+        discovery.entity_count == TEST_ENTITY_COUNT + 1u,
         "EID-directed Discovery collects only matching Entity response");
 
     request.type = DOIP_TESTER_DISCOVERY_REQUEST_VIN;
@@ -462,7 +523,7 @@ static int test_discovery_collection_and_tcp_handoff(void)
     result = doip_tester_discovery_run(
         &discovery, "127.0.0.1", fake.port, &request);
     check(result == DOIP_RESULT_OK &&
-        discovery.entity_count == TEST_ENTITY_COUNT,
+        discovery.entity_count == TEST_ENTITY_COUNT + 1u,
         "VIN-directed Discovery request encodes and receives matching responses");
 
     check(doip_tester_discovery_select_by_vin(&discovery, test_vin) ==
@@ -539,9 +600,192 @@ static int test_discovery_collection_and_tcp_handoff(void)
     return failures == 0 ? 0 : 1;
 }
 
+static int test_real_gateway_discovery_to_tcp_handoff(void)
+{
+    WSADATA winsock_data;
+    tcp_server_thread_data_t tcp_thread_data;
+    udp_server_thread_data_t udp_thread_data;
+    doip_tester_discovery_t discovery;
+    doip_tester_discovery_request_t request;
+    doip_routing_activation_response_t routing_response;
+    const doip_tester_discovered_entity_t *selected;
+    uint16_t configured_client_address = TESTER_LOGICAL_ADDRESS;
+    const uint8_t gateway_eid[DOIP_VEHICLE_IDENTITY_EID_SIZE] = {
+        0x22u, 0x23u, 0x24u, 0x25u, 0x26u, 0x27u
+    };
+    const uint8_t gateway_gid[DOIP_VEHICLE_IDENTITY_GID_SIZE] = {
+        0x42u, 0x43u, 0x44u, 0x45u, 0x46u, 0x47u
+    };
+    HANDLE tcp_thread = NULL;
+    HANDLE udp_thread = NULL;
+    doip_result_t result;
+    int test_failed = 0;
+    int tcp_initialized = 0;
+    int tcp_started = 0;
+    int udp_started = 0;
+    DWORD wait_result;
+
+    if (WSAStartup(MAKEWORD(2, 2), &winsock_data) != 0) {
+        printf("FAIL: end-to-end WSAStartup\n");
+        return 1;
+    }
+    (void)memset(&tcp_thread_data, 0, sizeof(tcp_thread_data));
+    (void)memset(&udp_thread_data, 0, sizeof(udp_thread_data));
+    (void)memset(&discovery, 0, sizeof(discovery));
+
+    result = doip_tcp_server_init(
+        &tcp_thread_data.server,
+        "127.0.0.1",
+        0u,
+        TEST_ENTITY_LOGICAL_ADDRESS,
+        &configured_client_address,
+        1u);
+    tcp_initialized = result == DOIP_RESULT_OK;
+    if (tcp_initialized) {
+        result = doip_tcp_server_start(&tcp_thread_data.server);
+        tcp_started = result == DOIP_RESULT_OK;
+    }
+    check(tcp_initialized && tcp_started,
+        "real Gateway TCP server starts");
+    if (failures != 0) {
+        test_failed = 1;
+        goto cleanup;
+    }
+
+    result = doip_vehicle_identity_set_vin(
+        &tcp_thread_data.server.gateway.vehicle_identity, test_vin);
+    check(result == DOIP_RESULT_OK,
+        "real Gateway identity receives configured VIN");
+    result = doip_vehicle_identity_set_eid(
+        &tcp_thread_data.server.gateway.vehicle_identity,
+        gateway_eid);
+    check(result == DOIP_RESULT_OK,
+        "real Gateway identity receives configured EID");
+    result = doip_vehicle_identity_set_gid(
+        &tcp_thread_data.server.gateway.vehicle_identity,
+        gateway_gid);
+    check(result == DOIP_RESULT_OK,
+        "real Gateway identity receives configured GID");
+    if (failures != 0) {
+        test_failed = 1;
+        goto cleanup;
+    }
+
+    tcp_thread_data.result = DOIP_RESULT_UNSUPPORTED;
+    tcp_thread = CreateThread(
+        NULL, 0u, run_tcp_server, &tcp_thread_data, 0u, NULL);
+    check(tcp_thread != NULL, "real Gateway TCP service thread starts");
+    if (tcp_thread == NULL) {
+        test_failed = 1;
+        goto cleanup;
+    }
+
+    result = doip_udp_server_init(
+        &udp_thread_data.server,
+        "127.0.0.1",
+        0u,
+        &tcp_thread_data.server.gateway.vehicle_identity);
+    if (result == DOIP_RESULT_OK) {
+        result = doip_udp_server_start(&udp_thread_data.server);
+        udp_started = result == DOIP_RESULT_OK;
+    }
+    check(udp_started, "real Gateway UDP Discovery endpoint starts");
+    if (failures != 0) {
+        test_failed = 1;
+        goto cleanup;
+    }
+    udp_thread_data.result = DOIP_RESULT_UNSUPPORTED;
+    udp_thread = CreateThread(
+        NULL, 0u, run_udp_server, &udp_thread_data, 0u, NULL);
+    check(udp_thread != NULL, "real Gateway UDP service thread starts");
+    if (udp_thread == NULL) {
+        test_failed = 1;
+        goto cleanup;
+    }
+
+    result = doip_tester_discovery_init(&discovery, "127.0.0.1", 0);
+    check(result == DOIP_RESULT_OK &&
+        discovery.request_source_port >=
+            DOIP_TESTER_DISCOVERY_DYNAMIC_PORT_MIN,
+        "Tester binds a standards-range dynamic request port");
+    if (result != DOIP_RESULT_OK) {
+        test_failed = 1;
+        goto cleanup;
+    }
+
+    (void)memset(&request, 0, sizeof(request));
+    request.type = DOIP_TESTER_DISCOVERY_REQUEST_GENERIC;
+    result = doip_tester_discovery_run(
+        &discovery,
+        "127.0.0.1",
+        udp_thread_data.server.bound_port,
+        &request);
+    check(result == DOIP_RESULT_OK && discovery.entity_count == 1u,
+        "Tester collects response from the real Gateway UDP server");
+    if ((result != DOIP_RESULT_OK) || (discovery.entity_count != 1u)) {
+        test_failed = 1;
+        goto cleanup;
+    }
+    check(doip_tester_discovery_select_by_index(&discovery, 0u) ==
+            DOIP_RESULT_OK &&
+        doip_tester_discovery_get_selected(&discovery, &selected) ==
+            DOIP_RESULT_OK &&
+        selected->identity.doip_entity_logical_address ==
+            TEST_ENTITY_LOGICAL_ADDRESS,
+        "Tester explicitly selects the discovered Gateway Entity");
+    if (failures != 0) {
+        test_failed = 1;
+        goto cleanup;
+    }
+
+    result = doip_tester_run(
+        "127.0.0.1",
+        tcp_thread_data.server.bound_port,
+        TESTER_LOGICAL_ADDRESS,
+        selected->identity.doip_entity_logical_address,
+        &routing_response);
+    check(result == DOIP_RESULT_OK &&
+        routing_response.response_code ==
+            DOIP_ROUTING_ACTIVATION_RESPONSE_CODE_SUCCESS,
+        "selected real Gateway completes TCP Routing Activation");
+    if (result != DOIP_RESULT_OK) {
+        test_failed = 1;
+    }
+
+cleanup:
+    if (discovery.winsock_started) {
+        (void)doip_tester_discovery_close(&discovery);
+    }
+    if (udp_thread != NULL) {
+        (void)doip_udp_server_stop(&udp_thread_data.server);
+        wait_result = WaitForSingleObject(udp_thread, 3000u);
+        check(wait_result == WAIT_OBJECT_0 &&
+            udp_thread_data.result == DOIP_RESULT_OK,
+            "real Gateway UDP service stops cleanly");
+        CloseHandle(udp_thread);
+    } else if (udp_started) {
+        (void)doip_udp_server_stop(&udp_thread_data.server);
+    }
+    if (tcp_thread != NULL) {
+        (void)doip_tcp_server_request_stop(&tcp_thread_data.server);
+        wait_result = WaitForSingleObject(tcp_thread, 3000u);
+        check(wait_result == WAIT_OBJECT_0 &&
+            tcp_thread_data.result == DOIP_RESULT_OK,
+            "real Gateway TCP service stops cleanly");
+        CloseHandle(tcp_thread);
+    } else if (tcp_initialized) {
+        (void)doip_tcp_server_stop(&tcp_thread_data.server);
+    }
+    (void)WSACleanup();
+    return test_failed || (failures != 0) ? 1 : 0;
+}
+
 int main(void)
 {
     if (test_discovery_collection_and_tcp_handoff() != 0) {
+        return 1;
+    }
+    if (test_real_gateway_discovery_to_tcp_handoff() != 0) {
         return 1;
     }
     printf("All test_doip_tester_discovery tests passed.\n");

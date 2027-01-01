@@ -126,7 +126,7 @@ static int send_short_datagram(
     SOCKET client_socket,
     const struct sockaddr_in *server_address)
 {
-    const uint8_t short_header[] = {0x02u, 0xFDu, 0x00u};
+    const uint8_t short_header[] = {0x03u, 0xFCu, 0x00u};
     int sent_size = sendto(
         client_socket,
         (const char *)short_header,
@@ -407,7 +407,7 @@ static int test_udp_server_requests(void)
         "requester has a local UDP endpoint");
 
     message_size = build_request(
-        0x02u, 0xFDu,
+        0x03u, 0xFCu,
         DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST_WITH_EID,
         test_eid, sizeof(test_eid), (uint32_t)sizeof(test_eid),
         message, sizeof(message));
@@ -437,7 +437,7 @@ static int test_udp_server_requests(void)
     wrong_eid[5] ^= 0x01u;
     check(send_request(
             client_socket, &server_address,
-            0x02u, 0xFDu,
+            0x03u, 0xFCu,
             DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST_WITH_EID,
             wrong_eid, sizeof(wrong_eid), (uint32_t)sizeof(wrong_eid)) == 0,
         "send non-matching EID request");
@@ -447,7 +447,7 @@ static int test_udp_server_requests(void)
 
     check(send_request(
             client_socket, &server_address,
-            0x02u, 0xFDu,
+            0x03u, 0xFCu,
             DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST_WITH_VIN,
             test_vin, sizeof(test_vin), (uint32_t)sizeof(test_vin)) == 0,
         "send matching VIN request");
@@ -460,7 +460,7 @@ static int test_udp_server_requests(void)
     wrong_vin[16] ^= 0x01u;
     check(send_request(
             client_socket, &server_address,
-            0x02u, 0xFDu,
+            0x03u, 0xFCu,
             DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST_WITH_VIN,
             wrong_vin, sizeof(wrong_vin), (uint32_t)sizeof(wrong_vin)) == 0,
         "send non-matching VIN request");
@@ -471,7 +471,7 @@ static int test_udp_server_requests(void)
     memset(trailing_eid, 0xA5u, sizeof(trailing_eid));
     check(send_request(
             client_socket, &server_address,
-            0x02u, 0xFDu,
+            0x03u, 0xFCu,
             DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST_WITH_EID,
             trailing_eid, sizeof(trailing_eid), (uint32_t)TEST_EID_SIZE) == 0,
         "send EID request with trailing byte");
@@ -481,7 +481,7 @@ static int test_udp_server_requests(void)
 
     check(send_request(
             client_socket, &server_address,
-            0x02u, 0xFDu,
+            0x03u, 0xFCu,
             DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST_WITH_EID,
             test_eid, TEST_EID_SIZE - 1u, (uint32_t)TEST_EID_SIZE) == 0,
         "send truncated EID request");
@@ -491,7 +491,7 @@ static int test_udp_server_requests(void)
 
     check(send_request(
             client_socket, &server_address,
-            0x02u, 0xFDu,
+            0x03u, 0xFCu,
             DOIP_PAYLOAD_TYPE_VEHICLE_ANNOUNCEMENT,
             NULL, 0u, 0u) == 0,
         "send incomplete Vehicle Announcement");
@@ -521,7 +521,7 @@ static int test_udp_server_requests(void)
 
     check(send_request(
             client_socket, &server_address,
-            0x02u, 0xFDu,
+            0x03u, 0xFCu,
             DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST,
             NULL, 0u, 0u) == 0,
         "send unsupported UDP Payload Type");
@@ -547,7 +547,7 @@ static int test_udp_server_requests(void)
 
     check(send_request(
             client_socket, &server_address,
-            0x02u, 0xFDu,
+            0x03u, 0xFCu,
             DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST,
             NULL, 0u, 0u) == 0,
         "send generic Vehicle Identification Request");

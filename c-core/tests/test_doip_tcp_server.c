@@ -82,8 +82,8 @@ static int build_request_message_with_type(
         return 1;
     }
 
-    header.protocol_version = 0x02u;
-    header.inverse_protocol_version = 0xFDu;
+    header.protocol_version = DOIP_PROTOCOL_VERSION;
+    header.inverse_protocol_version = DOIP_PROTOCOL_VERSION_INVERSE;
     header.payload_type = DOIP_PAYLOAD_TYPE_ROUTING_ACTIVATION_REQUEST;
     header.payload_length = (uint32_t)sizeof(request_body);
     return doip_message_encode(
@@ -926,7 +926,7 @@ static int test_server_lifecycle_and_stream_handling(void)
     SOCKET client_socket = INVALID_SOCKET;
     uint8_t request_message[TEST_REQUEST_SIZE];
     uint8_t response_message[TEST_RESPONSE_SIZE];
-    uint8_t partial_header[3] = {0x02u, 0xFDu, 0x00u};
+    uint8_t partial_header[3] = {0x03u, 0xFCu, 0x00u};
     uint8_t invalid_version_header[DOIP_GENERIC_HEADER_SIZE];
     uint8_t invalid_inverse_header[DOIP_GENERIC_HEADER_SIZE];
     uint8_t oversized_header[DOIP_GENERIC_HEADER_SIZE];

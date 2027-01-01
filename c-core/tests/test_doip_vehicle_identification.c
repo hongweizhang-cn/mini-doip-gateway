@@ -335,15 +335,15 @@ static int test_header_version_handling(void)
     uint8_t header_bytes[DOIP_GENERIC_HEADER_SIZE];
     doip_header_t header;
 
-    set_header(header_bytes, 0x02u, 0xFDu,
+    set_header(header_bytes, 0x03u, 0xFCu,
         DOIP_PAYLOAD_TYPE_VEHICLE_ANNOUNCEMENT, 33u);
     if (check_result(
             "normal discovery helper header",
             DOIP_RESULT_OK,
             doip_vehicle_identification_udp_discovery_header_decode(
                 header_bytes, sizeof(header_bytes), &header)) != 0 ||
-        header.protocol_version != 0x02u ||
-        header.inverse_protocol_version != 0xFDu ||
+        header.protocol_version != DOIP_PROTOCOL_VERSION ||
+        header.inverse_protocol_version != DOIP_PROTOCOL_VERSION_INVERSE ||
         header.payload_type != DOIP_PAYLOAD_TYPE_VEHICLE_ANNOUNCEMENT ||
         header.payload_length != 33u) {
         printf("FAIL: normal Header decode fields\n");
@@ -412,14 +412,14 @@ static int test_header_version_handling(void)
                 header_bytes, sizeof(header_bytes), &header)) != 0) {
         return 1;
     }
-    set_header(header_bytes, 0x02u, 0xFDu,
+    set_header(header_bytes, 0x03u, 0xFCu,
         DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST, 0u);
     if (check_result(
             "ordinary Header API regression",
             DOIP_RESULT_OK,
             doip_header_decode(header_bytes, sizeof(header_bytes), &header)) != 0 ||
-        header.protocol_version != 0x02u ||
-        header.inverse_protocol_version != 0xFDu ||
+        header.protocol_version != DOIP_PROTOCOL_VERSION ||
+        header.inverse_protocol_version != DOIP_PROTOCOL_VERSION_INVERSE ||
         header.payload_type != DOIP_PAYLOAD_TYPE_VEHICLE_IDENTIFICATION_REQUEST) {
         printf("FAIL: ordinary Header behavior changed\n");
         return 1;

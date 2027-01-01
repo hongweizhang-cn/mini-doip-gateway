@@ -234,6 +234,10 @@ static int test_boundary_and_null_handling(void)
             DOIP_RESULT_INVALID_ARGUMENT,
             doip_vehicle_identity_set_further_action_required(&identity, 0x05u)) != 0 ||
         check_result(
+            "unknown further action",
+            DOIP_RESULT_INVALID_ARGUMENT,
+            doip_vehicle_identity_set_further_action_required(&identity, 0x11u)) != 0 ||
+        check_result(
             "reserved sync status",
             DOIP_RESULT_INVALID_ARGUMENT,
             doip_vehicle_identity_set_vin_gid_sync_status(&identity, 0x05u)) != 0 ||
@@ -261,6 +265,17 @@ static int test_boundary_and_null_handling(void)
     }
     if (matches != 1) {
         printf("FAIL: null argument output should remain untouched\n");
+        return 1;
+    }
+    if (doip_vehicle_identity_set_logical_address(
+            &identity, 0x1000u) != DOIP_RESULT_OK) {
+        printf("FAIL: invalid further-action validation setup\n");
+        return 1;
+    }
+    identity.further_action_required = 0x11u;
+    if (doip_vehicle_identity_validate(&identity) !=
+        DOIP_RESULT_INVALID_ARGUMENT) {
+        printf("FAIL: identity validator accepted unknown further action\n");
         return 1;
     }
     return 0;
